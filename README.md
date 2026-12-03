@@ -1,15 +1,111 @@
-# MyMediathek Release
+<p align="center">
+  <img src="site/assets/mymediathek.png" width="84" height="84" alt="MyMediathek Icon">
+</p>
 
-Die Landingpage folgt AInauten Voice mit violetter Typografie, Nauti im Header und einer klaren Downloadaktion. Ein Screenshot mit Beispieldaten zeigt die App. Die Landingpage muss bei schmalen und breiten Fenstern ohne horizontales Scrollen funktionieren. Der Dank an MediathekView und der Spendenlink stehen in einem eigenen Abschnitt.
+<h1 align="center">MyMediathek</h1>
 
-## Veröffentlichung
+<p align="center">
+  <strong>Deine öffentlich-rechtlichen Mediatheken in einer schnellen, modernen Mac-App.</strong><br>
+  Durchsuche über 700.000 Sendungen von ARD, ZDF, ARTE, 3sat, SRF, ORF und weiteren Sendern auf Basis der Filmliste von MediathekView — mit nativer Wiedergabe, flexiblen Filtern, Personalisierung, MediathekView-Import und lokalem KI-Zugang (MCP).
+</p>
 
-Cloudflare Pages veröffentlicht nur `site/` per Direct Upload. Der öffentliche Einstieg `https://learn.ainauten.com/MyMediathek` soll per 302 auf die tatsächlich zugewiesene `pages.dev`-URL zeigen. Die Kleinbuchstaben-Variante soll dasselbe Ziel erreichen, sofern die bestehende Weiterleitung Groß- und Kleinschreibung unterscheidet. Vor Aktivierung beide Pfade und die Zielseite prüfen. Bei Rückbau die beiden neuen Pfade entfernen und bei Bedarf das vorherige Pages-Deployment aktivieren.
+<p align="center">
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.1.0/MyMediathek-0.1.0.dmg"><strong>⬇ Mac-Download (v0.1.0 · Apple Silicon · Notarized DMG)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.1.0">Release-Hinweise &amp; SHA-256</a>
+  &nbsp;·&nbsp;
+  <a href="#funktionen-im-überblick">Screenshots</a>
+  &nbsp;·&nbsp;
+  <a href="#aus-dem-quellcode-bauen">Selbst bauen</a>
+</p>
 
-Das öffentliche Repo enthält den geprüften App-Quellcode samt GPL-Lizenz, Build-Anleitung und Landingpage. Craft-Anything-Sitzungsdaten, Entwicklungs-Builds und private Konfigurationen bleiben im Arbeitsordner. Als Vorlage für das Paket dient die Build-Anleitung unter `native/packaging/README.md`.
+---
 
-Den Download erst aktivieren, wenn App und DMG mit Developer ID signiert sind, das fertige DMG von Apple notarisiert wurde und das Ticket angeheftet und geprüft ist. Das DMG und seine SHA-256-Prüfsumme dem GitHub-Release des exakt zugehörigen Quellstands hinzufügen. Den öffentlichen Download mit der Prüfsumme vergleichen, dann den Downloadlink in der Landingpage ergänzen.
+<p align="center">
+  <img src="site/assets/overview.webp" alt="MyMediathek Gesamtübersicht mit Highlights, Weiterschauen und Sendungen">
+</p>
+
+## Download & Installation (macOS)
+
+1. Lade [**MyMediathek-0.1.0.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.1.0/MyMediathek-0.1.0.dmg) herunter (Apple Silicon, macOS 11 oder neuer).
+2. Öffne das DMG und ziehe **MyMediathek.app** in den Ordner **Programme**.
+3. Starte MyMediathek — App und DMG sind mit Apple Developer ID signiert, von Apple notarisiert und mit Gatekeeper-Ticket gestapelt (keine Sicherheitswarnung).
+
+> **Prüfsumme (SHA-256):** `fb50c25f9193b216698ca5ccd3f5fcf1e8edaadf22e0f7bb7eb1f4e5f552e868`  
+> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.1.0.dmg`
+
+## Funktionen im Überblick
+
+- **Schnelle Entdecken-Ansicht im Streaming-Stil:** Rotierendes Highlight-Karussell, „Weiterschauen“-Leiste mit Fortschrittsbalken, per Drag & Drop sortierbare Tabs (*Frisch, Merkliste, Verlauf, Abos*), Kachel- und Listenansicht sowie konfigurierbare Kachelgröße.
+- **Sofortsuche & durchdachte Filter:** Live-Suche über Titel, Sender, Thema und Beschreibung mit Vorschlägen, Tastatursteuerung (`⌘F`, `/`, Pfeiltasten, `Esc`, `Backspace` zum Entfernen des letzten Filters), regulären Ausdrücken und speicherbaren Suchprofilen.
+- **Personalisierung („Für mich“):** Bevorzugte Sender, abonnierte Sendereihen, Merklisten-Themen und Ungesehen-Status fließen kombiniert in die persönliche Sortierung ein; unerwünschte Sendungen lassen sich per Klick (mit Rückgängig-Hinweis) ausblenden.
+- **Nativer macOS-Videoplayer (AVKit):** Direktes Abspielen in der App mit Bild-in-Bild (PiP), Geschwindigkeit (0,5× bis 3,0× in 0,1er-Schritten), ±10-Sekunden-Sprüngen, automatischer Fortsetzen-Position sowie Untertiteln (TTML inkl. `dur`, WebVTT, SRT).
+- **Downloads mit Fortschritt & Abos:** Direkte Downloads mit Fortschrittsbalken, Abbrechen und Wiederholen (inkl. optionaler automatischer Aufnahme neuer Folgen abonnierter Reihen).
+- **MediathekView-Import:** Übernimmt bestehende Filterprofile (`settings.xml`), Abos, Sperrlisten und Downloadordner (`mediathek.xml`), Merklisten inkl. alter SHA-256-Hashes (`bookmarks.json`) sowie den Verlauf (`history.db`) — sicher und ohne jemals fremde Programmkommandos auszuführen.
+- **Keine externen Werkzeuge für den Kernbetrieb nötig:** Entpackt `Filmliste-akt.xz` nativ in Rust, speichert Vorschaubilder im begrenzten lokalen Disk-Cache (max. 150 MB) und schützt dein Profil über atomares Schreiben und automatische `.bak`-Sicherungen.
+- **Lokaler KI-Zugang über MCP (`--mcp`):** Verbindet Claude Desktop, OpenAI Codex und Gemini CLI per Ein-Klick-Einrichtung rein lokal und nur lesend mit deiner Filmliste, Merkliste und deinem Verlauf.
+
+---
+
+## Screenshots
+
+### Gezielt filtern nach Sender, Dauer, Format & Barrierefreiheit
+Wähle mehrere Sender, Laufzeiten, HD, Untertitel, Live-Streams, Hörfassung, Gebärdensprache oder blende Trailer und Doppelte aus — und speichere Kombinationen als eigene Suche in der Seitenleiste.
+
+<img src="site/assets/filters.webp" alt="Filterpanel für Sender, Dauer, Thema, Status, Format und Barrierefreiheit">
+
+### Alle Filmdetails, Aktionen & weitere Folgen auf einen Blick
+Klare Aktionen für *Abspielen / Weiterschauen*, *Merken*, *Download* (mit Qualitätswahl), *Abo*, Untertitel- und Senderseite, Links zu Wikipedia/IMDb/TMDB sowie weitere Folgen derselben Reihe.
+
+<img src="site/assets/details.webp" alt="Detailansicht einer Sendung mit Vorschaubild, Metadaten und Aktionen">
+
+### Erscheinungsbild, MediathekView-Import & bevorzugte Sender
+Hell-, Dunkel- oder System-Modus, fünf Akzentfarben (*Koralle, Türkis, Violett, Blau, Grau*), Ein-Klick-Import aus einer bestehenden MediathekView-Installation und Auswahl bevorzugter Sender.
+
+<img src="site/assets/settings.webp" alt="Einstellungen für Erscheinungsbild, MediathekView-Import, Wiedergabe und bevorzugte Sender">
+
+### Mit KI lokal in deiner Filmliste suchen (MCP)
+Komplett lokal auf deinem Rechner, ohne Server und ohne Konto (nur lesend). Werkzeuge: `search_programs`, `list_channels`, `list_series`, `get_watchlist`, `get_history`.
+
+<img src="site/assets/mcp.webp" alt="MCP-Einstellungen für Claude Desktop, Codex und Gemini CLI">
+
+---
+
+## Architektur & Projektstruktur
+
+| Pfad | Inhalt |
+|---|---|
+| `native/` | Rust-Desktop-App (`eframe`/`egui` + nativer macOS-AVKit-Player in `src/player.m`, eingebetteter MCP-Server in `src/mcp.rs`) |
+| `native/packaging/` | Build-, Signierungs-, Notarisierungs- und DMG-Skript (`macos.sh`) sowie Icon-Generator |
+| `site/` | Statische Landingpage inkl. WebP-Screenshots |
 
 ## Aus dem Quellcode bauen
 
-Die native App liegt in `native/`. Auf macOS baut `cd native && bash packaging/macos.sh` die App und das lokale DMG. Voraussetzungen sind Rust und die Xcode Command Line Tools. Weitere Optionen stehen in der [Build-Anleitung](native/packaging/README.md).
+Voraussetzungen auf macOS: **Rust** (Edition 2021) und die **Xcode Command Line Tools**.
+
+```bash
+cd native
+cargo test
+bash packaging/macos.sh
+```
+
+Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.1.0.dmg`.
+
+Für signierte und notarisierte Releases:
+
+```bash
+cd native
+NOTARY_PROFILE="<keychain-profil>" bash packaging/macos.sh
+```
+
+Weitere Optionen (z. B. Universal-Build für Apple Silicon + Intel, Windows/Linux-Hinweise) stehen in [native/packaging/README.md](native/packaging/README.md).
+
+---
+
+## Danke, MediathekView!
+
+MyMediathek ist ein eigenständiges Open-Source-Projekt (nicht verbunden mit MediathekView oder den Sendern), das auf der großartigen offenen Filmliste von **[MediathekView](https://mediathekview.de/)** aufbaut. Wenn dir das Angebot hilft, unterstütze das MediathekView-Team gerne mit einer [Spende](https://mediathekview.de/spenden/).
+
+## Lizenz
+
+Freie Software unter der **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)). Sendungen, Beschreibungen und Vorschaubilder gehören den jeweiligen öffentlich-rechtlichen Sendern.

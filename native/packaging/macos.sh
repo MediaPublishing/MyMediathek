@@ -1,11 +1,10 @@
 #!/bin/bash
 # Build MyMediathek.app and a drag-and-drop DMG (app + link to Applications).
 #
-#   packaging/macos.sh              # for this Mac's processor
-#   UNIVERSAL=1 packaging/macos.sh  # Apple Silicon + Intel in one app
-#                                   # (needs: rustup target add aarch64-apple-darwin x86_64-apple-darwin)
-#   SIGN_ID="Developer ID Application: Name (TEAMID)" packaging/macos.sh
-#                                   # signs with your Apple certificate instead of ad hoc
+#   packaging/macos.sh                                    # auto-uses installed Developer ID if present
+#   UNIVERSAL=1 packaging/macos.sh                        # Apple Silicon + Intel in one app
+#   SIGN_ID="Developer ID Application: ..." packaging/macos.sh
+#   NOTARY_PROFILE="MyMediathek" packaging/macos.sh       # submits DMG to Apple notarization & staples
 #
 # Output: dist/MyMediathek.app and dist/MyMediathek-<version>.dmg
 set -euo pipefail
@@ -17,6 +16,12 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 DIST="dist"
 APP="$DIST/$NAME.app"
 WORK="$DIST/.work"
+
+# Auto-select an installed Developer ID Application certificate when SIGN_ID is not set.
+if [[ -z "${SIGN_ID+x}" ]]; then
+  AUTO_ID="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1 || true)"
+  SIGN_ID="${AUTO_ID:--}"
+fi
 
 rm -rf "$APP" "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$WORK"
@@ -67,12 +72,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "Signiere …"
-if [[ -n "${SIGN_ID:-}" ]]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
-else
-  codesign --force --options runtime --sign - "$APP"
+SIGN_FLAGS=(--force --deep --options runtime)
+if [[ "$SIGN_ID" != "-" ]]; then
+  SIGN_FLAGS+=(--timestamp)
 fi
+
+echo "Signiere App mit: $SIGN_ID …"
+codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" "$APP"
 codesign --verify --deep --strict "$APP"
 
 echo "Packe das DMG …"
@@ -84,11 +90,29 @@ cp LICENSE "$STAGE/Lizenz (GPL-3.0).txt"
 DMG="$DIST/$NAME-$VERSION.dmg"
 rm -f "$DMG"
 hdiutil create -volname "$NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
-if [[ -n "${SIGN_ID:-}" ]]; then
-  codesign --timestamp --sign "$SIGN_ID" "$DMG"
-  codesign --verify --strict "$DMG"
-fi
 rm -rf "$WORK"
+
+if [[ "$SIGN_ID" != "-" ]]; then
+  echo "Signiere DMG mit sicherem Zeitstempel …"
+  codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
+  codesign --verify --verbose=2 "$DMG"
+fi
+
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  if [[ "$SIGN_ID" == "-" ]]; then
+    echo "Fehler: Für die Notarisierung wird ein Developer-ID-Zertifikat benötigt." >&2
+    exit 1
+  fi
+  echo "Reiche DMG zur Apple-Notarisierung ein (Profil: $NOTARY_PROFILE) …"
+  xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+  echo "Hefte Notarisierungs-Ticket an (Stapling) …"
+  xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
+  xcrun stapler staple "$APP"
+  xcrun stapler validate "$APP"
+  spctl -a -t open --context context:primary-signature -v "$DMG"
+  spctl -a -t exec -vv "$APP"
+fi
 
 echo "Fertig:"
 echo "  $APP"
