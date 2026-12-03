@@ -15,8 +15,8 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mymediathek.pages.dev/">
   <meta property="og:image" content="https://mymediathek.pages.dev/assets/overview.webp">
-  <meta property="og:image:width" content="1920">
-  <meta property="og:image:height" content="1027">
+  <meta property="og:image:width" content="1241">
+  <meta property="og:image:height" content="852">
   <meta property="og:image:alt" content="MyMediathek mit Im Fokus und der Sendungsübersicht">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="MyMediathek für den Mac">
@@ -49,7 +49,7 @@
       </ul>
       <figure class="overview">
         <a class="shot" href="/assets/overview.webp" data-shot="Gesamtübersicht" aria-label="Gesamtübersicht vergrößern">
-          <img src="/assets/overview.webp" width="1920" height="1027" fetchpriority="high" alt="MyMediathek-Gesamtübersicht mit Mankells Wallander unter Im Fokus">
+          <img src="/assets/overview.webp" width="1241" height="852" fetchpriority="high" alt="MyMediathek-Gesamtübersicht mit Mankells Wallander unter Im Fokus">
           <span class="zoom" aria-hidden="true">+&nbsp; Vergrößern</span>
         </a>
       </figure>
@@ -108,14 +108,28 @@
       <details class="checksum">
         <summary>SHA-256-Prüfsumme anzeigen</summary>
         <code id="sha256">fb50c25f9193b216698ca5ccd3f5fcf1e8edaadf22e0f7bb7eb1f4e5f552e868</code>
-        <button type="button" class="button secondary compact" id="copy-checksum" hidden>Prüfsumme kopieren</button>
-        <span role="status" id="copy-status"></span>
+        <button type="button" class="button secondary compact" data-copy="sha256" data-copy-status="copy-status" hidden>Prüfsumme kopieren</button>
+        <span class="copy-message" role="status" id="copy-status"></span>
       </details>
     </section>
 
     <section id="faq" class="faq" aria-labelledby="faq-title">
       <h2 id="faq-title">Häufige Fragen</h2>
       <details><summary>Funktioniert MyMediathek auf Apple Silicon und Intel?</summary><p>Das angebotene DMG ist für Macs mit Apple Silicon ab macOS 11 gebaut. Einen fertigen Intel-Download gibt es für diese Version nicht.</p></details>
+      <details>
+        <summary>Wie kann ich MyMediathek für Intel-Macs, Windows oder Linux bauen?</summary>
+        <p>Öffne <a href="https://getartcraft.com/apps/craft-anything" target="_blank" rel="noopener noreferrer">Craft Anything</a> und gib deinem Coding-Agenten den Prompt unten. Er startet mit dem öffentlichen Quellcode. Ersetze die Zielplattform im Prompt durch dein Betriebssystem und deine Prozessorarchitektur.</p>
+        <pre class="agent-prompt" id="port-prompt">Nutze Craft Anything und das öffentliche MyMediathek-Repository:
+https://github.com/MediaPublishing/MyMediathek
+
+Baue eine lokal installierbare Version für [z. B. Intel-Mac, Windows 11 x64 oder Linux x64].
+
+Lies zuerst die Build-Anleitung und prüfe, welche Funktionen macOS voraussetzen, etwa den AVKit-Player. Verwende nach Möglichkeit den vorhandenen Code, passe plattformspezifische Teile bei Bedarf an und erhalte die GPLv3-Lizenz.
+
+Baue die App für mein Zielsystem. Prüfe dort, wenn möglich, App-Start, Filmliste, Suche und Wiedergabe. Gib mir das getestete Paket mit Installationsanleitung. Zeige mir, was du testen konntest und welche Einschränkungen offen sind.</pre>
+        <button type="button" class="button secondary compact" data-copy="port-prompt" data-copy-status="port-copy-status" hidden>Prompt kopieren</button>
+        <span class="copy-message" role="status" id="port-copy-status"></span>
+      </details>
       <details><summary>Was kostet die App und ist sie Open Source?</summary><p>MyMediathek ist kostenlos. Der <a href="https://github.com/MediaPublishing/MyMediathek" target="_blank" rel="noopener noreferrer">Quellcode</a> ist unter GPLv3 verfügbar.</p></details>
       <details><summary>Kann ich meine bestehenden MediathekView-Einstellungen übernehmen?</summary><p>Ja. Wähle in den Einstellungen den Ordner deiner MediathekView-Installation. Du kannst Filter, Merkliste, Verlauf und Abos importieren.</p></details>
       <details><summary>Werden Daten oder mein Verlauf an Server gesendet?</summary><p>Verlauf, Merkliste und Einstellungen bleiben auf deinem Mac. MyMediathek braucht kein Konto und nutzt kein Tracking. Für die Filmliste und Streams verbindet sich die App mit MediathekView beziehungsweise den Anbietern. Wenn du freiwillig Feedback sendest, zeigt dir die App vorab, was übermittelt wird.</p></details>
@@ -135,7 +149,7 @@
   <dialog id="lightbox" aria-labelledby="lightbox-title">
     <div class="lightbox-bar">
       <h2 id="lightbox-title">Screenshot</h2>
-      <form method="dialog"><button type="submit" class="button secondary compact" autofocus>Schließen</button></form>
+      <form method="dialog"><button type="submit" class="lightbox-close" aria-label="Bild schließen" autofocus><span aria-hidden="true">×</span></button></form>
     </div>
     <img id="lightbox-image" alt="">
   </dialog>

@@ -65,6 +65,7 @@ p { max-width: 66ch; }
 .overview { margin-top: clamp(1.6rem, 4vw, 3rem); }
 .shot { display: grid; place-items: center; gap: .65rem; padding: clamp(.5rem, 1.8vw, 1.15rem); background: var(--stage); border: 1px solid var(--stage-line); border-radius: .9rem; color: var(--stage-text); text-decoration: none; }
 .shot img { width: 100%; max-height: 34rem; object-fit: contain; border-radius: .3rem; }
+.overview .shot img { max-height: 40rem; }
 .shot:hover .zoom { text-decoration: underline; }
 .zoom { justify-self: end; font-size: .85rem; font-weight: 650; }
 .highlights { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); border-radius: .8rem; overflow: hidden; }
@@ -86,7 +87,8 @@ summary { cursor: pointer; font-weight: 700; padding-block: .8rem; }
 summary:hover { color: var(--accent); }
 .checksum, .faq details { border-top: 1px solid var(--line); }
 .checksum code { display: block; overflow-wrap: anywhere; margin-bottom: .75rem; }
-#copy-status { display: block; }
+.copy-message { display: block; margin-block: .35rem; }
+.agent-prompt { margin: 0 0 .8rem; padding: 1rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; }
 .faq details:last-child { border-bottom: 1px solid var(--line); }
 .faq details p { margin: 0 0 1rem; color: var(--muted); }
 .footer { border-top: 1px solid var(--line); margin-top: clamp(2rem, 6vw, 5rem); }
@@ -96,6 +98,8 @@ dialog::backdrop { background: #14101dee; }
 .lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .65rem; }
 .lightbox-bar h2 { font-size: clamp(1.05rem, 3vw, 1.55rem); }
 .lightbox-bar form { margin: 0; }
+.lightbox-close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: .45rem; color: var(--ink); background: transparent; font: 1.75rem/1 system-ui, sans-serif; cursor: pointer; }
+.lightbox-close:hover { background: var(--panel); }
 dialog img { width: 100%; max-height: 75dvh; object-fit: contain; background: var(--stage); border-radius: .35rem; }
 @media (max-width: 900px) {
   .highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }

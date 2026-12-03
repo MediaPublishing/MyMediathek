@@ -21,17 +21,18 @@ if (typeof lightbox.showModal === 'function') {
   lightbox.addEventListener('close', () => opener?.focus());
 }
 
-const copy = document.querySelector('#copy-checksum');
 if (navigator.clipboard?.writeText) {
-  copy.hidden = false;
-  copy.addEventListener('click', async () => {
-    const checksum = document.querySelector('#sha256');
-    const status = document.querySelector('#copy-status');
-    try {
-      await navigator.clipboard.writeText(checksum.textContent.trim());
-      status.textContent = 'Prüfsumme kopiert.';
-    } catch {
-      status.textContent = 'Prüfsumme markieren und manuell kopieren.';
-    }
-  });
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    const source = document.getElementById(button.dataset.copy);
+    const status = document.getElementById(button.dataset.copyStatus);
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(source.textContent.trim());
+        status.textContent = 'Kopiert.';
+      } catch {
+        status.textContent = 'Text markieren und manuell kopieren.';
+      }
+    });
+  }
 }
