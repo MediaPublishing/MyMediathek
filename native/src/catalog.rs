@@ -464,7 +464,7 @@ impl CatalogData {
     }
 }
 
-#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 pub struct Filter {
     pub query: String,
@@ -488,6 +488,32 @@ pub struct Filter {
     pub only_sign: bool,
     pub hide_geo: bool,
     pub dedup: bool,
+}
+
+impl Default for Filter {
+    fn default() -> Self {
+        Self {
+            query: String::new(),
+            regex: false,
+            channel: String::new(),
+            channels: Vec::new(),
+            topic: String::new(),
+            min: 0,
+            max: 0,
+            saved: false,
+            unseen: false,
+            hd: false,
+            subtitles: false,
+            live: false,
+            hide_trailers: false,
+            hide_audio: true,
+            hide_sign: true,
+            only_audio: false,
+            only_sign: false,
+            hide_geo: false,
+            dedup: true,
+        }
+    }
 }
 
 impl Filter {
@@ -545,6 +571,9 @@ pub struct Profile {
     /// Check GitHub Releases for newer versions automatically on startup.
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    /// One-time migration marker for standard filter defaults (hide_audio, hide_sign, dedup).
+    #[serde(default)]
+    pub filter_defaults_v2: bool,
 }
 
 impl Default for Profile {
@@ -577,6 +606,7 @@ impl Default for Profile {
             hide_unplayable_geo: true,
             region_override: String::new(),
             auto_check_updates: true,
+            filter_defaults_v2: true,
         }
     }
 }
@@ -584,6 +614,16 @@ impl Default for Profile {
 impl Profile {
     pub fn normalize(&mut self) {
         self.current.normalize();
+        if !self.filter_defaults_v2 {
+            if !self.current.only_audio {
+                self.current.hide_audio = true;
+            }
+            if !self.current.only_sign {
+                self.current.hide_sign = true;
+            }
+            self.current.dedup = true;
+            self.filter_defaults_v2 = true;
+        }
         for (_, preset) in &mut self.presets {
             preset.normalize();
         }
@@ -1148,6 +1188,32 @@ mod tests {
         assert_eq!(live.home_tabs, vec!["saved", "fresh"]);
         assert_eq!(live.follows, vec![("ZDF".into(), "Terra X".into())]);
         assert!(live.seen.contains("https://example.org/seen"));
+    }
+
+    #[test]
+    fn default_filter_hides_accessibility_and_duplicates_and_migrates_once() {
+        let def = Filter::default();
+        assert!(def.hide_audio);
+        assert!(def.hide_sign);
+        assert!(def.dedup);
+
+        let mut legacy: Profile = serde_json::from_str(
+            r#"{"current":{"hide_audio":false,"hide_sign":false,"dedup":false}}"#,
+        )
+        .unwrap();
+        assert!(!legacy.filter_defaults_v2);
+        legacy.normalize();
+        assert!(legacy.filter_defaults_v2);
+        assert!(legacy.current.hide_audio);
+        assert!(legacy.current.hide_sign);
+        assert!(legacy.current.dedup);
+
+        // Subsequent user overrides must stick across normalize().
+        legacy.current.hide_audio = false;
+        legacy.current.dedup = false;
+        legacy.normalize();
+        assert!(!legacy.current.hide_audio);
+        assert!(!legacy.current.dedup);
     }
 
     #[test]

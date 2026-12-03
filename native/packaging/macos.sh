@@ -26,8 +26,13 @@ fi
 rm -rf "$APP" "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$WORK"
 
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
+
 echo "Baue Version $VERSION …"
 if [[ "${UNIVERSAL:-0}" == "1" ]]; then
+  if [[ -d "/opt/homebrew/opt/rustup/bin" ]]; then
+    export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  fi
   cargo build --locked --release --target aarch64-apple-darwin
   cargo build --locked --release --target x86_64-apple-darwin
   lipo -create \

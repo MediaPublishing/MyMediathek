@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.1/MyMediathek-0.2.1.dmg"><strong>⬇ Mac-Download (v0.2.1 · Apple Silicon · Notarized DMG)</strong></a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.2/MyMediathek-0.2.2.dmg"><strong>⬇ Mac-Download (v0.2.2 · Universal: Apple Silicon &amp; Intel · Notarized DMG)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.2.1">Release-Hinweise &amp; SHA-256</a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.2.2">Release-Hinweise &amp; SHA-256</a>
   &nbsp;·&nbsp;
   <a href="#funktionen-im-überblick">Screenshots</a>
   &nbsp;·&nbsp;
@@ -27,12 +27,12 @@
 
 ## Download & Installation (macOS)
 
-1. Lade [**MyMediathek-0.2.1.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.1/MyMediathek-0.2.1.dmg) herunter (Apple Silicon, macOS 11 oder neuer).
+1. Lade [**MyMediathek-0.2.2.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.2/MyMediathek-0.2.2.dmg) herunter (Universal für Apple Silicon & Intel, macOS 11 oder neuer).
 2. Öffne das DMG und ziehe **MyMediathek.app** in den Ordner **Programme**.
 3. Starte MyMediathek — App und DMG sind mit Apple Developer ID signiert, von Apple notarisiert und mit Gatekeeper-Ticket gestapelt (keine Sicherheitswarnung). Künftige Releases prüft die App automatisch und installiert sie auf Wunsch direkt per Klick (inkl. SHA-256- und Apple-Notarisierungsprüfung).
 
-> **Prüfsumme (SHA-256):** `79a86f204f07a0c6c834311baee03ab00b1e6aa1cb4782d2a1e5528f9a63f203`  
-> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.2.1.dmg`
+> **Prüfsumme (SHA-256):** `60b3d200246974815fb57290af7ec25948387b1b8b2e56c840bc9790f89f4510`  
+> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.2.2.dmg`
 
 ## Funktionen im Überblick
 
@@ -92,7 +92,7 @@ cargo test
 bash packaging/macos.sh
 ```
 
-Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.2.1.dmg`.
+Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.2.2.dmg` (mit `UNIVERSAL=1` für Apple Silicon und Intel in einer App).
 
 Für signierte und notarisierte Releases:
 

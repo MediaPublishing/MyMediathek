@@ -178,27 +178,21 @@ impl App {
             };
             tokens.push((Token::Duration, label));
         }
-        if f.hide_audio || f.only_audio {
-            let label = if f.hide_audio {
-                "Ohne Hörfassung"
-            } else {
-                "Hörfassung"
-            };
-            tokens.push((Token::Audio, label.into()));
+        if f.only_audio {
+            tokens.push((Token::Audio, "Nur Hörfassung".into()));
+        } else if !f.hide_audio {
+            tokens.push((Token::Audio, "Mit Hörfassung".into()));
         }
-        if f.hide_sign || f.only_sign {
-            let label = if f.hide_sign {
-                "Ohne Gebärdensprache"
-            } else {
-                "Gebärdensprache"
-            };
-            tokens.push((Token::Sign, label.into()));
+        if f.only_sign {
+            tokens.push((Token::Sign, "Nur Gebärdensprache".into()));
+        } else if !f.hide_sign {
+            tokens.push((Token::Sign, "Mit Gebärdensprache".into()));
         }
         if f.hide_geo {
             tokens.push((Token::Geo, "Ohne Länderangabe".into()));
         }
-        if f.dedup {
-            tokens.push((Token::Dedup, "Ohne Doppelte".into()));
+        if !f.dedup {
+            tokens.push((Token::Dedup, "Mit Doppelten".into()));
         }
         if f.regex {
             tokens.push((Token::Regex, "Regulärer Ausdruck".into()));
@@ -213,10 +207,10 @@ impl App {
             Token::Topic => f.topic.clear(),
             Token::Quick(quick) => quick.toggle(f),
             Token::Duration => (f.min, f.max) = (0, 0),
-            Token::Audio => (f.hide_audio, f.only_audio) = (false, false),
-            Token::Sign => (f.hide_sign, f.only_sign) = (false, false),
+            Token::Audio => (f.hide_audio, f.only_audio) = (true, false),
+            Token::Sign => (f.hide_sign, f.only_sign) = (true, false),
             Token::Geo => f.hide_geo = false,
-            Token::Dedup => f.dedup = false,
+            Token::Dedup => f.dedup = true,
             Token::Regex => f.regex = false,
         }
         self.modified = true;
@@ -523,12 +517,17 @@ impl App {
             }
 
             let size = Vec2::new(filter_width, BAR_HEIGHT);
+            let filter_hint = if filters_active > 0 {
+                format!("Alle Filter anzeigen ({filters_active} aktiv)")
+            } else {
+                "Alle Filter anzeigen".to_owned()
+            };
             let filter_button = if narrow {
                 glyph_button_sized(
                     ui,
                     p,
                     Glyph::Filter,
-                    "Alle Filter anzeigen",
+                    &filter_hint,
                     self.filters_open || filters_active > 0,
                     BAR_HEIGHT,
                 )
@@ -541,19 +540,8 @@ impl App {
                     self.filters_open || filters_active > 0,
                     size,
                 )
-                .on_hover_text("Alle Filter anzeigen")
+                .on_hover_text(filter_hint)
             };
-            if filters_active > 0 {
-                let center = filter_button.rect.right_top() + Vec2::new(-12., 12.);
-                ui.painter().circle_filled(center, 10., p.accent);
-                ui.painter().text(
-                    center,
-                    Align2::CENTER_CENTER,
-                    filters_active.to_string(),
-                    FontId::proportional(11.),
-                    p.on_accent,
-                );
-            }
             if filter_button.clicked() {
                 self.filters_open = !self.filters_open;
             }
@@ -927,20 +915,22 @@ impl App {
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(8., 8.);
                     let tokens = self.tokens();
-                    if !tokens.is_empty() {
-                        section(ui, p, "Aktiv");
-                        let mut remove = None;
-                        ui.horizontal_wrapped(|ui| {
-                            for (token, label) in &tokens {
-                                if token_chip(ui, p, label) {
-                                    remove = Some(token.clone());
+                    ui.push_id("active_tokens", |ui| {
+                        if !tokens.is_empty() {
+                            section(ui, p, "Aktiv");
+                            let mut remove = None;
+                            ui.horizontal_wrapped(|ui| {
+                                for (token, label) in &tokens {
+                                    if token_chip(ui, p, label) {
+                                        remove = Some(token.clone());
+                                    }
                                 }
+                            });
+                            if let Some(token) = remove {
+                                self.remove_token(token);
                             }
-                        });
-                        if let Some(token) = remove {
-                            self.remove_token(token);
                         }
-                    }
+                    });
                     section(ui, p, "Sender");
                     let mut ids = Vec::new();
                     let mut toggle_channel = None;
@@ -993,29 +983,25 @@ impl App {
                         }
                     });
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.;
                         ui.label(text("Eigene Dauer", 13., p.muted));
-                        if ui
-                            .add(
-                                egui::DragValue::new(&mut self.filter.min)
-                                    .range(0..=999)
-                                    .prefix("ab ")
-                                    .suffix(" Min."),
-                            )
-                            .changed()
-                        {
-                            filter_changed = true;
-                        }
-                        if ui
-                            .add(
-                                egui::DragValue::new(&mut self.filter.max)
-                                    .range(0..=999)
-                                    .prefix("bis ")
-                                    .suffix(" Min."),
-                            )
-                            .changed()
-                        {
-                            filter_changed = true;
-                        }
+                        filter_changed |= duration_input(
+                            ui,
+                            p,
+                            Id::unique("filter_min_minutes"),
+                            "ab",
+                            &mut self.min_input,
+                            &mut self.filter.min,
+                        );
+                        ui.add_space(4.);
+                        filter_changed |= duration_input(
+                            ui,
+                            p,
+                            Id::unique("filter_max_minutes"),
+                            "bis",
+                            &mut self.max_input,
+                            &mut self.filter.max,
+                        );
                     });
                     arrow_nav(ui, &ids);
 
@@ -1120,6 +1106,47 @@ impl App {
             self.save();
         }
     }
+}
+
+fn duration_input(
+    ui: &mut Ui,
+    p: &Palette,
+    id: Id,
+    prefix: &str,
+    buf: &mut String,
+    value: &mut u32,
+) -> bool {
+    let focused = ui.ctx().memory(|m| m.has_focus(id));
+    if !focused {
+        let expected = if *value == 0 {
+            String::new()
+        } else {
+            value.to_string()
+        };
+        if *buf != expected {
+            *buf = expected;
+        }
+    }
+    ui.label(text(prefix, 13., p.muted));
+    let edit = ui.add(
+        TextEdit::singleline(buf)
+            .id(id)
+            .desired_width(54.)
+            .min_size(Vec2::new(54., 30.))
+            .align(Align2::RIGHT_CENTER)
+            .char_limit(3)
+            .hint_text("0"),
+    );
+    ui.label(text("Min.", 13., p.muted));
+    if edit.changed() {
+        buf.retain(|c| c.is_ascii_digit());
+        let parsed = buf.parse::<u32>().unwrap_or(0).min(999);
+        if parsed != *value {
+            *value = parsed;
+            return true;
+        }
+    }
+    false
 }
 
 fn section(ui: &mut Ui, p: &Palette, title: &str) {

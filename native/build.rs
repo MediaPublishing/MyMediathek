@@ -12,11 +12,15 @@ fn main() {
         "x86_64" => "x86_64",
         other => panic!("Unsupported macOS architecture {other}"),
     };
+    let deployment =
+        env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "11.0".to_owned());
+    let min_flag = format!("-mmacosx-version-min={deployment}");
     assert!(Command::new("xcrun")
         .args([
             "clang",
             "-arch",
             arch,
+            &min_flag,
             "-fobjc-arc",
             "-c",
             "src/player.m",
