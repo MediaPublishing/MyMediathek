@@ -21,12 +21,32 @@ impl App {
     pub fn hero(&mut self, ui: &mut Ui, p: &Palette, film: &Film) -> egui::Rect {
         let width = ui.available_width();
         let compact = width < 620. || ui.available_height() < 560.;
-        let text_width = (width - 48.).min(if compact { 430. } else { 570. });
+        // Give the 2-line headline plenty of horizontal room so long titles don't cut off early.
+        let title_width = (width - 56.).min(if compact {
+            460.
+        } else {
+            (width * 0.72).clamp(640., 880.)
+        });
+        let text_width = (width - 56.).min(if compact { 440. } else { 620. });
+        let title_chars = film.title.chars().count();
+        let title_size = if compact {
+            if title_chars > 38 {
+                24.
+            } else {
+                30.
+            }
+        } else if title_chars > 52 {
+            30.
+        } else if title_chars > 28 {
+            36.
+        } else {
+            44.
+        };
         let mut title = egui::text::LayoutJob::simple(
             film.title.clone(),
-            egui::FontId::new(if compact { 32. } else { 49. }, art::heading()),
+            egui::FontId::new(title_size, art::heading()),
             art::rgb(0xf6f4f9),
-            text_width,
+            title_width,
         );
         title.wrap.max_rows = 2;
         let description = if film.description.is_empty() {
@@ -89,14 +109,14 @@ impl App {
             true,
             &[
                 (0., p.image_base),
-                (0.36, Color32::from_black_alpha(163)),
-                (0.77, Color32::from_black_alpha(24)),
+                (0.44, Color32::from_black_alpha(175)),
+                (0.82, Color32::from_black_alpha(30)),
                 (1., Color32::TRANSPARENT),
             ],
         );
         content.add_space(top_space);
         content.scope(|ui| {
-            ui.set_max_width(text_width);
+            ui.set_max_width(title_width);
             ui.label(
                 RichText::new(if self.demo { "BEISPIEL" } else { "" })
                     .size(12.)
@@ -104,6 +124,9 @@ impl App {
                     .family(art::heading()),
             );
             ui.label(title);
+        });
+        content.scope(|ui| {
+            ui.set_max_width(text_width);
             ui.label(
                 RichText::new(
                     [film.channel.as_ref(), film.topic.as_ref()]

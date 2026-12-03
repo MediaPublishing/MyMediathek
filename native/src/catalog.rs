@@ -167,6 +167,23 @@ impl Film {
         self.flags.has(FilmFlags::HAS_GEO)
     }
 
+    /// True when the programme is playable from ISO-3166-1 alpha-2 `country` (e.g. "DE", "AT", "CH", "US").
+    /// MediathekView encodes `geo` as hyphen-separated allowed regions (`DE`, `DE-AT-CH`, `DE-AT-CH-EU`, etc.).
+    /// Empty `geo` means playable worldwide.
+    pub fn available_in(&self, country: &str) -> bool {
+        if self.geo.is_empty() || country.is_empty() {
+            return true;
+        }
+        self.geo
+            .split(['-', ',', ' ', '/'])
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .any(|allowed| {
+                allowed.eq_ignore_ascii_case(country)
+                    || (allowed.eq_ignore_ascii_case("EU") && is_eu_country(country))
+            })
+    }
+
     /// Zero-allocation slice of the lowercased topic inside `self.index`.
     #[inline]
     pub fn topic_lower(&self) -> &str {
@@ -196,6 +213,39 @@ impl Film {
 
 pub fn is_web(s: &str) -> bool {
     net::is_web(s)
+}
+
+/// Returns true for ISO-3166-1 alpha-2 codes of the 27 EU member states.
+pub fn is_eu_country(code: &str) -> bool {
+    matches!(
+        code.to_ascii_uppercase().as_str(),
+        "AT" | "BE"
+            | "BG"
+            | "HR"
+            | "CY"
+            | "CZ"
+            | "DK"
+            | "EE"
+            | "FI"
+            | "FR"
+            | "DE"
+            | "GR"
+            | "HU"
+            | "IE"
+            | "IT"
+            | "LV"
+            | "LT"
+            | "LU"
+            | "MT"
+            | "NL"
+            | "PL"
+            | "PT"
+            | "RO"
+            | "SK"
+            | "SI"
+            | "ES"
+            | "SE"
+    )
 }
 
 fn film_seconds(value: &str) -> u32 {
@@ -377,7 +427,11 @@ pub struct CatalogData {
 }
 
 impl CatalogData {
-    pub fn build(films: Vec<Film>, started: &HashSet<String>) -> Self {
+    pub fn build(
+        films: Vec<Film>,
+        started: &HashSet<String>,
+        active_country: Option<&str>,
+    ) -> Self {
         let mut channels = HashSet::new();
         let mut known_urls = HashSet::with_capacity(films.len());
         let mut unfinished = Vec::new();
@@ -398,7 +452,7 @@ impl CatalogData {
             .map(|(topic, count)| (topic.to_owned(), topic.to_lowercase(), count))
             .collect();
         topics.sort_unstable_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
-        let highlights = crate::home::pick_highlights(&films);
+        let highlights = crate::home::pick_highlights(&films, active_country);
         Self {
             topics,
             highlights,
@@ -448,7 +502,11 @@ impl Filter {
     }
 }
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Profile {
     pub bookmarks_imported: bool,
@@ -478,6 +536,49 @@ pub struct Profile {
     pub collapsed: HashSet<String>,
     /// Programmes the person removed from the overviews (by video address).
     pub hidden: HashSet<String>,
+    /// Automatically hide geo-blocked programmes that cannot play in the detected/selected country.
+    #[serde(default = "default_true")]
+    pub hide_unplayable_geo: bool,
+    /// Empty = autodetect country; otherwise ISO code like "DE", "AT", "CH" or "ALL".
+    #[serde(default)]
+    pub region_override: String,
+    /// Check GitHub Releases for newer versions automatically on startup.
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            bookmarks_imported: false,
+            appearance: Appearance::default(),
+            accent: Accent::default(),
+            playback_positions: HashMap::new(),
+            saved: HashMap::new(),
+            seen: HashSet::new(),
+            old_hashes: HashSet::new(),
+            seen_hashes: HashSet::new(),
+            favorites: HashSet::new(),
+            presets: Vec::new(),
+            current: Filter::default(),
+            tile_width: None,
+            folder: String::new(),
+            quality: 0,
+            catalog_path: String::new(),
+            follows: Vec::new(),
+            auto_record: false,
+            recorded: HashSet::new(),
+            blacklist: Vec::new(),
+            use_blacklist: false,
+            home_tabs: Vec::new(),
+            home_tab: String::new(),
+            collapsed: HashSet::new(),
+            hidden: HashSet::new(),
+            hide_unplayable_geo: true,
+            region_override: String::new(),
+            auto_check_updates: true,
+        }
+    }
 }
 
 impl Profile {
@@ -973,6 +1074,24 @@ mod tests {
         umlaut.prepare();
         assert_eq!(umlaut.topic_lower(), "große städte");
         assert_eq!(umlaut.title_lower(), "über die brücke");
+    }
+
+    #[test]
+    fn geo_availability_matches_country_and_eu() {
+        let make = |geo: &str| Film {
+            geo: geo.into(),
+            ..Film::default()
+        };
+        assert!(make("").available_in("US"));
+        assert!(make("DE").available_in("DE"));
+        assert!(!make("DE").available_in("US"));
+        assert!(!make("DE").available_in("CH"));
+        assert!(make("DE-AT-CH").available_in("CH"));
+        assert!(!make("DE-AT-CH").available_in("US"));
+        assert!(make("DE-AT-CH-EU").available_in("FR"));
+        assert!(make("DE-AT-CH-EU").available_in("CH"));
+        assert!(!make("DE-AT-CH-EU").available_in("US"));
+        assert!(!make("AT").available_in("DE"));
     }
 
     #[test]

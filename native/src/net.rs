@@ -288,6 +288,26 @@ pub fn finalize_file(temp: &Path, dest: &Path) -> io::Result<()> {
     }
 }
 
+/// Detects the current 2-letter ISO country code via Cloudflare's lightweight trace endpoint
+/// so geo-blocked streams can be hidden automatically without storing any user identity.
+pub fn detect_country() -> Option<String> {
+    let bytes = fetch_public_bytes(
+        "https://www.cloudflare.com/cdn-cgi/trace",
+        8 * 1024,
+        Duration::from_secs(4),
+        "MyMediathek/0.1",
+    )
+    .ok()?;
+    parse_trace_country(&String::from_utf8_lossy(&bytes))
+}
+
+fn parse_trace_country(trace: &str) -> Option<String> {
+    trace.lines().find_map(|line| {
+        let code = line.strip_prefix("loc=")?.trim().to_ascii_uppercase();
+        (code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase())).then_some(code)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -329,5 +349,13 @@ mod tests {
         assert!(!src.exists());
         assert_eq!(fs::read(&dst).unwrap(), b"test-video-bytes");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_cloudflare_trace_country_code() {
+        let sample = "fl=123\nh=www.cloudflare.com\nloc=us\ntls=TLSv1.3\n";
+        assert_eq!(parse_trace_country(sample).as_deref(), Some("US"));
+        assert_eq!(parse_trace_country("loc=XX1\n"), None);
+        assert_eq!(parse_trace_country("no-loc-here\n"), None);
     }
 }

@@ -382,7 +382,31 @@ impl App {
                     ui.label(text(&film.description, 15., p.text));
                 });
                 if !film.geo.is_empty() {
-                    ui.label(text(&film.geo, 11., p.muted));
+                    let current_country = self.effective_country_display();
+                    let blocked = current_country
+                        .as_deref()
+                        .is_some_and(|code| !film.available_in(code));
+                    if blocked {
+                        ui.add_space(8.);
+                        Frame::new()
+                            .fill(p.accent_tint)
+                            .stroke(Stroke::new(1., p.warning))
+                            .corner_radius(8)
+                            .inner_margin(Margin::symmetric(12, 8))
+                            .show(ui, |ui| {
+                                ui.label(text(
+                                    format!(
+                                        "Länderbeschränkung: Diese Sendung ist laut Sender nur in {} abrufbar (aktueller Standort: {}).",
+                                        film.geo,
+                                        current_country.as_deref().unwrap_or("unbekannt")
+                                    ),
+                                    13.,
+                                    p.text,
+                                ));
+                            });
+                    } else {
+                        ui.label(text(format!("Länderfreigabe: {}", film.geo), 11., p.muted));
+                    }
                 }
                 self.more_episodes(ui, p, film);
             });

@@ -126,6 +126,7 @@ impl Server {
                     favorites: HashSet::new(),
                     hidden_urls: HashSet::new(),
                     blacklist_titles: Vec::new(),
+                    active_country: None,
                     current_url: None,
                 };
                 let films = self.films()?;

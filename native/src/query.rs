@@ -45,6 +45,8 @@ pub struct SearchParams {
     pub favorites: HashSet<String>,
     pub hidden_urls: HashSet<String>,
     pub blacklist_titles: Vec<String>,
+    /// When set, programmes whose `geo` restriction excludes this country code are hidden.
+    pub active_country: Option<String>,
     pub current_url: Option<String>,
 }
 
@@ -135,6 +137,10 @@ pub fn execute_search(
             || (filter.hide_sign && f.sign_language())
             || (filter.only_sign && !f.sign_language())
             || (filter.hide_geo && f.has_geo())
+            || params
+                .active_country
+                .as_deref()
+                .is_some_and(|country| !f.available_in(country))
         {
             continue;
         }
@@ -278,6 +284,7 @@ mod tests {
             favorites: HashSet::new(),
             hidden_urls: HashSet::new(),
             blacklist_titles: Vec::new(),
+            active_country: None,
             current_url: None,
         }
     }
@@ -325,5 +332,31 @@ mod tests {
         let out = execute_search(&films, &params, None);
         // ZDF Terra X (+50 follow +10 unseen = 60) > ARTE (+40 fav +10 unseen = 50) > NDR (+10)
         assert_eq!(out.results, vec![2, 1, 0]);
+    }
+
+    #[test]
+    fn active_country_hides_only_unplayable_geo_films() {
+        let mut world = film("ARTE", "Natur", "Weltweit", 1800, true);
+        world.geo.clear();
+        world.prepare();
+        let mut de_only = film("WDR", "Musik", "Jazz DE", 1800, true);
+        de_only.geo = "DE".into();
+        de_only.prepare();
+        let mut dach = film("SRF", "Doku", "Alpen DACH", 1800, true);
+        dach.geo = "DE-AT-CH".into();
+        dach.prepare();
+        let films = vec![world, de_only, dach];
+
+        let mut us = base_params();
+        us.active_country = Some("US".into());
+        assert_eq!(execute_search(&films, &us, None).results, vec![0]);
+
+        let mut ch = base_params();
+        ch.active_country = Some("CH".into());
+        assert_eq!(execute_search(&films, &ch, None).results, vec![0, 2]);
+
+        let mut de = base_params();
+        de.active_country = Some("DE".into());
+        assert_eq!(execute_search(&films, &de, None).results, vec![0, 1, 2]);
     }
 }

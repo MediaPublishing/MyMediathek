@@ -14,6 +14,7 @@ mod report;
 mod search;
 mod shot;
 mod ui;
+mod updater;
 
 use catalog::{CatalogData, Film, Filter, ImportBundle, LoadOutcome, Profile};
 use downloads::{DownloadItem, DownloadState};
@@ -81,6 +82,10 @@ pub enum Event {
     DownloadProgress(u64, u64, Option<u64>),
     DownloadDone(u64, Result<PathBuf, String>),
     ProfileSaveFailed(String),
+    Country(Option<String>),
+    UpdateChecked(Result<Option<updater::ReleaseInfo>, String>),
+    UpdateProgress(u64, Option<u64>),
+    UpdateReadyToRestart(Result<(), String>),
 }
 
 pub struct App {
@@ -141,6 +146,9 @@ pub struct App {
     pub reports: Vec<report::Queued>,
     pub mcp_note: Option<(integrations::Assistant, String)>,
     pub assistant_states: Option<integrations::AssistantStates>,
+    pub detected_country: Option<String>,
+    pub update_status: updater::UpdateStatus,
+    pub update_dismissed: bool,
     pub previews: preview::Previews,
     #[cfg(target_os = "macos")]
     playing: Option<Film>,
@@ -200,7 +208,11 @@ impl App {
                 .extend([("demo:1".into(), 1080.), ("demo:2".into(), 3180.)]);
         }
         let started: HashSet<String> = profile.playback_positions.keys().cloned().collect();
-        let mut demo_catalog = CatalogData::build(demo::films(), &started);
+        let initial_country = (profile.hide_unplayable_geo
+            && !profile.region_override.is_empty()
+            && profile.region_override != "ALL")
+            .then_some(profile.region_override.as_str());
+        let mut demo_catalog = CatalogData::build(demo::films(), &started, initial_country);
         if let Some(cfg) = &shot {
             cfg.apply_demo_overrides(&mut demo_catalog.films);
         }
@@ -275,6 +287,9 @@ impl App {
             reports: Vec::new(),
             mcp_note: None,
             assistant_states: None,
+            detected_country: None,
+            update_status: updater::UpdateStatus::Idle,
+            update_dismissed: false,
         };
 
         if let Some(cfg) = &shot {
@@ -323,6 +338,10 @@ impl App {
             app.start_profile_writer(ctx);
             let local = catalog::find_catalog(&app.profile, &app.storage);
             app.load_catalog(ctx, local);
+            app.detect_country(ctx);
+            if app.profile.auto_check_updates {
+                app.check_updates(ctx, false);
+            }
             if !app.profile.bookmarks_imported && app.source.join("bookmarks.json").is_file() {
                 app.import_bookmarks(ctx);
             }
@@ -379,6 +398,101 @@ impl App {
         self.profile_writer = Some((sender, worker));
     }
 
+    /// Active country filter code (`None` when geoblock hiding is disabled or set to "ALL").
+    pub fn active_country(&self) -> Option<&str> {
+        if !self.profile.hide_unplayable_geo || self.profile.region_override == "ALL" {
+            return None;
+        }
+        if !self.profile.region_override.is_empty() {
+            Some(self.profile.region_override.as_str())
+        } else {
+            self.detected_country.as_deref()
+        }
+    }
+
+    /// Country used for informational warnings even if auto-hiding is turned off.
+    pub fn effective_country_display(&self) -> Option<String> {
+        if !self.profile.region_override.is_empty() && self.profile.region_override != "ALL" {
+            Some(self.profile.region_override.clone())
+        } else {
+            self.detected_country.clone()
+        }
+    }
+
+    pub fn detect_country(&mut self, ctx: &Context) {
+        if self.shot.is_some() {
+            return;
+        }
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        thread::spawn(move || {
+            let country = net::detect_country();
+            let _ = tx.send(Event::Country(country));
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn check_updates(&mut self, ctx: &Context, manual: bool) {
+        if self.shot.is_some()
+            || matches!(
+                self.update_status,
+                updater::UpdateStatus::Checking
+                    | updater::UpdateStatus::Downloading { .. }
+                    | updater::UpdateStatus::Installing
+            )
+        {
+            return;
+        }
+        if manual {
+            self.update_dismissed = false;
+        }
+        self.update_status = updater::UpdateStatus::Checking;
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        let current = env!("CARGO_PKG_VERSION").to_owned();
+        thread::spawn(move || {
+            let result = updater::check_latest(&current);
+            let _ = tx.send(Event::UpdateChecked(result));
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn install_update(&mut self, ctx: &Context, info: updater::ReleaseInfo) {
+        if !updater::can_self_update(&info) {
+            ctx.open_url(egui::OpenUrl::new_tab(info.html_url));
+            return;
+        }
+        self.update_status = updater::UpdateStatus::Downloading {
+            downloaded: 0,
+            total: None,
+        };
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        let storage = self.storage.clone();
+        thread::spawn(move || {
+            let mut last = Instant::now() - Duration::from_secs(1);
+            let progress_tx = tx.clone();
+            let progress_ctx = ctx.clone();
+            let result = updater::download_and_install(&info, &storage, |done, total| {
+                if last.elapsed() >= Duration::from_millis(120) || total.is_some_and(|t| done >= t)
+                {
+                    last = Instant::now();
+                    let _ = progress_tx.send(Event::UpdateProgress(done, total));
+                    progress_ctx.request_repaint();
+                }
+            });
+            let _ = tx.send(Event::UpdateReadyToRestart(result));
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn refresh_geo_filter(&mut self) {
+        let country = self.active_country().map(str::to_owned);
+        self.highlights = home::pick_highlights(&self.films, country.as_deref());
+        self.hero_index = 0;
+        self.modified = true;
+    }
+
     pub fn load_catalog(&mut self, ctx: &Context, path: Option<PathBuf>) {
         if self.busy || self.shot.is_some() {
             return;
@@ -389,14 +503,16 @@ impl App {
         let ctx = ctx.clone();
         let storage = self.storage.clone();
         let started: HashSet<String> = self.profile.playback_positions.keys().cloned().collect();
+        let country = self.active_country().map(str::to_owned);
         thread::spawn(move || {
             let result = match path {
                 Some(path) => catalog::load(&path),
                 None => catalog::refresh(&storage),
             };
-            let _ = tx.send(Event::Catalog(
-                result.map(|films| CatalogData::build(films, &started)),
-            ));
+            let _ =
+                tx.send(Event::Catalog(result.map(|films| {
+                    CatalogData::build(films, &started, country.as_deref())
+                })));
             ctx.request_repaint();
         });
     }
@@ -528,6 +644,38 @@ impl App {
                 Event::ProfileSaveFailed(error) => {
                     self.status = format!("Speichern fehlgeschlagen · {error}");
                 }
+                Event::Country(country) => {
+                    if self.detected_country != country {
+                        self.detected_country = country;
+                        self.refresh_geo_filter();
+                    }
+                }
+                Event::UpdateChecked(result) => match result {
+                    Ok(Some(info)) => {
+                        self.update_status = updater::UpdateStatus::Available(info);
+                    }
+                    Ok(None) => {
+                        self.update_status = updater::UpdateStatus::UpToDate;
+                    }
+                    Err(e) => {
+                        self.update_status = updater::UpdateStatus::Error(e);
+                    }
+                },
+                Event::UpdateProgress(downloaded, total) => {
+                    self.update_status = updater::UpdateStatus::Downloading { downloaded, total };
+                }
+                Event::UpdateReadyToRestart(result) => match result {
+                    Ok(()) => {
+                        self.update_status = updater::UpdateStatus::Installing;
+                        self.status =
+                            "Update wird installiert – MyMediathek startet gleich neu …".into();
+                        self.flush_profile();
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    Err(e) => {
+                        self.update_status = updater::UpdateStatus::Error(e);
+                    }
+                },
                 Event::Results(output) => {
                     self.searching = false;
                     if !self.modified {
@@ -850,6 +998,7 @@ impl App {
             favorites: self.profile.favorites.clone(),
             hidden_urls,
             blacklist_titles,
+            active_country: self.active_country().map(str::to_owned),
             current_url,
         };
 
@@ -971,6 +1120,20 @@ impl App {
         ui.add_space(3.);
         program_text(ui, &film.title, 24., p.text, 2, art::heading());
         ui.label(text(program_metadata(film), 13., p.muted));
+        if !film.geo.is_empty() {
+            if let Some(code) = self.effective_country_display() {
+                if !film.available_in(&code) {
+                    ui.label(text(
+                        format!(
+                            "Hinweis: Nur in {} freigegeben (aktueller Standort: {code}) — der Sender blockiert den Stream außerhalb dieser Region.",
+                            film.geo
+                        ),
+                        12.,
+                        p.warning,
+                    ));
+                }
+            }
+        }
         ui.add_space(8.);
         if restart {
             player::restart();
@@ -1265,6 +1428,7 @@ impl eframe::App for App {
                     .inner_margin(Margin::symmetric(23, 15)),
             )
             .show(ui, |ui| {
+                self.update_banner(ui, &palette);
                 #[cfg(target_os = "macos")]
                 if let Some(film) = self.playing.clone() {
                     self.rebuild_results(&ctx);

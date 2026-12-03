@@ -35,8 +35,9 @@ fn now_unix() -> i64 {
 }
 
 /// Up to eight programmes worth featuring: a real description, at least a
-/// quarter of an hour long, no trailers, no future air dates, and only one per series.
-pub fn pick_highlights(films: &[Film]) -> Vec<usize> {
+/// quarter of an hour long, no trailers, no future air dates, playable in the
+/// active region, and only one per series.
+pub fn pick_highlights(films: &[Film], active_country: Option<&str>) -> Vec<usize> {
     let now = now_unix();
     let mut series = HashSet::new();
     let mut out = Vec::new();
@@ -46,10 +47,12 @@ pub fn pick_highlights(films: &[Film]) -> Vec<usize> {
         }
         // Allow small clock skew (1 day) while excluding far-future schedule placeholders.
         let future = film.timestamp > 0 && film.timestamp > now + 86_400;
+        let geo_blocked = active_country.is_some_and(|country| !film.available_in(country));
         if film.description.chars().count() < 40
             || film.seconds < 15 * 60
             || film.trailer()
             || future
+            || geo_blocked
             || !series.insert((film.channel.as_ref(), film.topic.as_ref()))
         {
             continue;
@@ -57,7 +60,13 @@ pub fn pick_highlights(films: &[Film]) -> Vec<usize> {
         out.push(index);
     }
     if out.is_empty() && !films.is_empty() {
-        out.push(0);
+        if let Some(playable) =
+            active_country.and_then(|country| films.iter().position(|f| f.available_in(country)))
+        {
+            out.push(playable);
+        } else {
+            out.push(0);
+        }
     }
     out
 }
@@ -235,10 +244,13 @@ impl App {
             x += size.x + 9.;
         }
         if hovered {
-            for (side, glyph, delta) in [(-1., Glyph::Back, count - 1), (1., Glyph::Forward, 1)] {
-                let edge_x = if side < 0. { rect.left() } else { rect.right() };
-                let center = pos2(edge_x - side * 30., rect.center().y);
-                let area = Rect::from_center_size(center, Vec2::splat(44.));
+            // Place prev/next buttons neatly in the top-right corner so they never overlap the headline.
+            for (slot, glyph, delta, tip) in [
+                (1., Glyph::Back, count - 1, "Vorheriges Highlight"),
+                (0., Glyph::Forward, 1, "Nächstes Highlight"),
+            ] {
+                let center = pos2(rect.right() - 30. - slot * 48., rect.top() + 30.);
+                let area = Rect::from_center_size(center, Vec2::splat(42.));
                 let hit = ui.interact(
                     area,
                     egui::Id::unique(("hero_arrow", delta)),
@@ -246,21 +258,14 @@ impl App {
                 );
                 painter.circle_filled(
                     center,
-                    20.,
-                    Color32::from_black_alpha(if hit.hovered() { 190 } else { 120 }),
+                    18.,
+                    Color32::from_black_alpha(if hit.hovered() { 200 } else { 130 }),
                 );
                 glyph.paint(painter, center, Color32::WHITE);
                 if hit.hovered() {
                     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
-                if hit
-                    .on_hover_text(if side < 0. {
-                        "Vorheriges Highlight"
-                    } else {
-                        "Nächstes Highlight"
-                    })
-                    .clicked()
-                {
+                if hit.on_hover_text(tip).clicked() {
                     jump = Some((index + delta) % count);
                 }
             }

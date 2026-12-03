@@ -21,6 +21,84 @@ use std::{
 };
 
 pub const SCHEMA: &str = "mymediathek-report/v1";
+pub const FEEDBACK_EMAIL: &str = "info@ainauten.com";
+const GITHUB_ISSUES_URL: &str = "https://github.com/MediaPublishing/MyMediathek/issues/new";
+const MIN_DESCRIPTION_CHARS: usize = 10;
+
+fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => {
+                use std::fmt::Write;
+                let _ = write!(out, "%{byte:02X}");
+            }
+        }
+    }
+    out
+}
+
+/// Builds a `mailto:info@ainauten.com` URL that opens in the user's own email app
+/// (no GitHub account required).
+pub fn mailto_url(report: &Report) -> String {
+    let prefix = match report.kind {
+        Kind::Bug => "Fehler",
+        Kind::Idea => "Idee",
+    };
+    let subject = format!("[MyMediathek {prefix}] {}", report.title);
+    let mut body = report.description.clone();
+    if let Some(t) = &report.technical {
+        body.push_str(&format!(
+            "\n\n---\nTechnische Angaben:\nVersion: {}\nSystem: {} ({})\nSeite: {}\nSendungen in der Filmliste: {}\nVorschaubilder aus Videos möglich: {}",
+            t.version,
+            t.os,
+            t.arch,
+            t.page,
+            t.catalog_programs,
+            if t.previews { "ja" } else { "nein" }
+        ));
+    }
+    format!(
+        "mailto:{FEEDBACK_EMAIL}?subject={}&body={}",
+        percent_encode(&subject),
+        percent_encode(&body)
+    )
+}
+
+/// Builds a pre-filled public GitHub issue URL for the draft report.
+/// Never includes the optional `contact` field so private details cannot leak publicly.
+pub fn github_issue_url(report: &Report) -> String {
+    let prefix = match report.kind {
+        Kind::Bug => "[Fehler]",
+        Kind::Idea => "[Idee]",
+    };
+    let label = match report.kind {
+        Kind::Bug => "bug",
+        Kind::Idea => "enhancement",
+    };
+    let title = format!("{prefix} {}", report.title);
+    let mut body = report.description.clone();
+    if let Some(t) = &report.technical {
+        body.push_str(&format!(
+            "\n\n### Technik\n- Version: {}\n- System: {} ({})\n- Seite: {}\n- Sendungen in der Filmliste: {}\n- Vorschaubilder aus Videos möglich: {}",
+            t.version,
+            t.os,
+            t.arch,
+            t.page,
+            t.catalog_programs,
+            if t.previews { "ja" } else { "nein" }
+        ));
+    }
+    let mut url = url::Url::parse(GITHUB_ISSUES_URL).expect("valid static URL");
+    url.query_pairs_mut()
+        .append_pair("title", &title)
+        .append_pair("body", &body)
+        .append_pair("labels", label);
+    url.into()
+}
 
 /// The collector address: set at build time or by environment variable.
 pub fn endpoint() -> Option<String> {
@@ -278,8 +356,13 @@ impl App {
                         }
                     });
                 });
+                let has_collector = endpoint().is_some();
                 ui.label(text(
-                    "Melde einen Fehler oder schlag eine Verbesserung vor. Die Meldung landet direkt bei uns im Team und wird dort bearbeitet.",
+                    if has_collector {
+                        "Melde einen Fehler oder schlag eine Verbesserung vor. Die Meldung landet direkt bei uns im Team und wird dort bearbeitet."
+                    } else {
+                        "Melde einen Fehler oder schlag eine Verbesserung vor — einfach per E-Mail an info@ainauten.com (kein GitHub-Konto nötig) oder direkt auf GitHub."
+                    },
                     13.,
                     p.muted,
                 ));
@@ -309,9 +392,9 @@ impl App {
                 ui.add_space(6.);
                 ui.label(text(
                     if self.report.kind == Kind::Bug {
-                        "Was ist passiert, und was hättest du erwartet?"
+                        "Was ist passiert, und was hättest du erwartet? (mind. 10 Zeichen)"
                     } else {
-                        "Was wünschst du dir, und wofür?"
+                        "Was wünschst du dir, und wofür? (mind. 10 Zeichen)"
                     },
                     13.,
                     p.muted,
@@ -322,16 +405,18 @@ impl App {
                         .desired_rows(5)
                         .char_limit(4000),
                 );
-                ui.add_space(6.);
-                ui.label(text("Kontakt für Rückfragen (freiwillig)", 13., p.muted));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.report.contact)
-                        .desired_width(f32::INFINITY)
-                        .min_size(Vec2::new(0., 32.))
-                        .align(egui::Align2::LEFT_CENTER)
-                        .char_limit(200)
-                        .hint_text("E-Mail oder Name, bleibt intern"),
-                );
+                if has_collector {
+                    ui.add_space(6.);
+                    ui.label(text("Kontakt für Rückfragen (freiwillig)", 13., p.muted));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.report.contact)
+                            .desired_width(f32::INFINITY)
+                            .min_size(Vec2::new(0., 32.))
+                            .align(egui::Align2::LEFT_CENTER)
+                            .char_limit(200)
+                            .hint_text("E-Mail oder Name, bleibt intern"),
+                    );
+                }
                 ui.add_space(8.);
                 if chip(ui, p, "Technische Angaben mitsenden", self.report.technical).clicked() {
                     self.report.technical = !self.report.technical;
@@ -356,49 +441,134 @@ impl App {
                             );
                         });
                         ui.label(text(
-                            "Titel, Beschreibung und technische Angaben werden ein privates Ticket. Der Kontakt bleibt im internen Eingang und wird nach 30 Tagen gelöscht.",
+                            if has_collector {
+                                "Titel, Beschreibung und technische Angaben werden ein privates Ticket. Der Kontakt bleibt im internen Eingang und wird nach 30 Tagen gelöscht."
+                            } else {
+                                "Per E-Mail öffnet sich dein E-Mail-Programm mit vorausgefüllter Nachricht an info@ainauten.com. Auf GitHub werden niemals persönliche Kontaktdaten vorausgefüllt."
+                            },
                             12.,
                             p.muted,
                         ));
                     });
                 ui.add_space(10.);
-                ui.horizontal(|ui| {
-                    let ready = !self.report.title.trim().is_empty()
-                        && self.report.description.trim().chars().count() >= 10
-                        && !self.report.sending;
-                    if ui
-                        .add_enabled_ui(ready, |ui| {
-                            icon_action(
-                                ui,
-                                p,
-                                Glyph::Forward,
-                                if self.report.sending {
-                                    "Wird gesendet …"
-                                } else {
-                                    "Senden"
-                                },
-                                true,
-                                false,
-                            )
-                        })
-                        .inner
-                        .on_disabled_hover_text(
-                            "Bitte Zusammenfassung und mindestens einen Satz Beschreibung angeben",
-                        )
-                        .clicked()
-                    {
-                        self.submit_report(ctx);
-                    }
-                    let waiting = self.reports.iter().filter(|q| q.state != "sent").count();
-                    if waiting > 0
-                        && endpoint().is_some()
-                        && !self.report.sending
-                        && action(ui, p, format!("{waiting} wartende erneut senden"), false)
+                let title_ok = !self.report.title.trim().is_empty();
+                let desc_len = self.report.description.trim().chars().count();
+                let desc_ok = desc_len >= MIN_DESCRIPTION_CHARS;
+                let ready = title_ok && desc_ok && !self.report.sending;
+                ui.horizontal_wrapped(|ui| {
+                    if has_collector {
+                        if ui
+                            .add_enabled_ui(ready, |ui| {
+                                icon_action(
+                                    ui,
+                                    p,
+                                    Glyph::Forward,
+                                    if self.report.sending {
+                                        "Wird gesendet …"
+                                    } else {
+                                        "Senden"
+                                    },
+                                    true,
+                                    false,
+                                )
+                            })
+                            .inner
                             .clicked()
-                    {
-                        self.send_reports(ctx);
+                        {
+                            self.submit_report(ctx);
+                        }
+                        let waiting = self.reports.iter().filter(|q| q.state != "sent").count();
+                        if waiting > 0
+                            && !self.report.sending
+                            && action(ui, p, format!("{waiting} wartende erneut senden"), false)
+                                .clicked()
+                        {
+                            self.send_reports(ctx);
+                        }
+                    } else {
+                        if ui
+                            .add_enabled_ui(ready, |ui| {
+                                icon_action(
+                                    ui,
+                                    p,
+                                    Glyph::Chat,
+                                    "Per E-Mail senden",
+                                    true,
+                                    false,
+                                )
+                            })
+                            .inner
+                            .on_hover_text(format!(
+                                "Öffnet dein E-Mail-Programm mit vorausgefüllter Nachricht an {FEEDBACK_EMAIL}"
+                            ))
+                            .clicked()
+                        {
+                            let url = mailto_url(&preview);
+                            ctx.open_url(egui::OpenUrl::new_tab(url));
+                            self.report.message = format!(
+                                "Dein E-Mail-Programm wurde mit einer Nachricht an {FEEDBACK_EMAIL} geöffnet — dort nur noch absenden."
+                            );
+                        }
+                        if ui
+                            .add_enabled_ui(ready, |ui| {
+                                icon_action(
+                                    ui,
+                                    p,
+                                    Glyph::External,
+                                    "Auf GitHub melden",
+                                    false,
+                                    false,
+                                )
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            let url = github_issue_url(&preview);
+                            ctx.open_url(egui::OpenUrl::new_tab(url));
+                            self.report.message =
+                                "GitHub-Formular wurde im Browser geöffnet — dort nur noch auf „Create“ klicken."
+                                    .into();
+                        }
+                        if ui
+                            .add_enabled_ui(ready, |ui| {
+                                icon_action(
+                                    ui,
+                                    p,
+                                    Glyph::Copy,
+                                    "Text kopieren",
+                                    false,
+                                    false,
+                                )
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            let mut copied =
+                                format!("{}\n\n{}", preview.title, preview.description);
+                            if let Some(t) = &preview.technical {
+                                copied.push_str(&format!(
+                                    "\n\nVersion: {} ({} / {})",
+                                    t.version, t.os, t.arch
+                                ));
+                            }
+                            ctx.copy_text(copied);
+                            self.report.message =
+                                format!("Text kopiert — einfach per E-Mail an {FEEDBACK_EMAIL} schicken.");
+                        }
                     }
                 });
+                if !ready && !self.report.sending {
+                    ui.add_space(4.);
+                    let missing = if !title_ok {
+                        "Bitte gib zuerst eine kurze Zusammenfassung ein.".to_owned()
+                    } else {
+                        let remaining = MIN_DESCRIPTION_CHARS.saturating_sub(desc_len);
+                        format!(
+                            "Bitte beschreibe dein Anliegen etwas genauer (noch {remaining} Zeichen)."
+                        )
+                    };
+                    ui.label(text(missing, 12., p.warning));
+                }
                 if !self.report.message.is_empty() {
                     ui.add_space(6.);
                     ui.label(text(&self.report.message, 13., p.accent));
@@ -492,6 +662,40 @@ mod tests {
             assert!(id.is_match(&report_id()));
         }
         assert_ne!(report_id(), report_id());
+    }
+
+    #[test]
+    fn github_issue_url_excludes_private_contact() {
+        let report = Report {
+            schema: SCHEMA.into(),
+            report_id: report_id(),
+            kind: Kind::Bug,
+            title: "Vorschaubild fehlt".into(),
+            description: "Bei ARD-Sendungen wird kein Bild angezeigt.".into(),
+            contact: "privat@example.invalid".into(),
+            technical: None,
+        };
+        let url = github_issue_url(&report);
+        assert!(url.starts_with(GITHUB_ISSUES_URL));
+        assert!(url.contains("Vorschaubild"));
+        assert!(!url.contains("privat@example.invalid"));
+    }
+
+    #[test]
+    fn mailto_url_encodes_german_text_and_targets_ainauten() {
+        let report = Report {
+            schema: SCHEMA.into(),
+            report_id: report_id(),
+            kind: Kind::Idea,
+            title: "Größere Schrift".into(),
+            description: "Bitte eine größere Schrift für den Überblick.".into(),
+            contact: String::new(),
+            technical: None,
+        };
+        let url = mailto_url(&report);
+        assert!(url.starts_with("mailto:info@ainauten.com?subject="));
+        assert!(url.contains("&body="));
+        assert!(!url.contains(' '));
     }
 
     /// Run against the local test collector:

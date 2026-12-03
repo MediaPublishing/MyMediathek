@@ -423,6 +423,52 @@ impl App {
                 self.save();
             }
             ui.add_space(8.);
+            ui.label(text(
+                "Standort & Länderfreigabe (Geoblocking)",
+                13.,
+                p.muted,
+            ));
+            ui.horizontal_wrapped(|ui| {
+                if chip(
+                    ui,
+                    p,
+                    "In meinem Land nicht abspielbare Sendungen ausblenden",
+                    self.profile.hide_unplayable_geo,
+                )
+                .clicked()
+                {
+                    self.profile.hide_unplayable_geo = !self.profile.hide_unplayable_geo;
+                    self.refresh_geo_filter();
+                    self.save();
+                }
+            });
+            ui.add_space(4.);
+            ui.horizontal_wrapped(|ui| {
+                let detected_label = match &self.detected_country {
+                    Some(code) => format!("Automatisch ({code})"),
+                    None => "Automatisch".to_owned(),
+                };
+                for (code, name) in [
+                    ("", detected_label.as_str()),
+                    ("DE", "Deutschland (DE)"),
+                    ("AT", "Österreich (AT)"),
+                    ("CH", "Schweiz (CH)"),
+                    ("ALL", "Alle Länder zeigen"),
+                ] {
+                    if chip(ui, p, name, self.profile.region_override == code).clicked() {
+                        self.profile.region_override = code.to_owned();
+                        self.refresh_geo_filter();
+                        self.save();
+                    }
+                }
+                if action(ui, p, "Standort neu erkennen", false)
+                    .on_hover_text("Nach einem VPN-Wechsel den aktuellen Standort neu ermitteln")
+                    .clicked()
+                {
+                    self.detect_country(&ctx);
+                }
+            });
+            ui.add_space(8.);
             if chip(
                 ui,
                 p,
@@ -590,6 +636,89 @@ impl App {
         ui.add_space(4.);
         p.panel_frame(18).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
+            ui.label(text("Updates", 17., p.text).strong());
+            ui.label(text(
+                format!(
+                    "Installierte Version: {}. Neue Versionen werden über GitHub Releases geprüft, per SHA-256 und Apple-Notarisierung verifiziert und auf Wunsch direkt installiert.",
+                    env!("CARGO_PKG_VERSION")
+                ),
+                13.,
+                p.muted,
+            ));
+            ui.add_space(6.);
+            if chip(
+                ui,
+                p,
+                "Beim Start automatisch nach Updates suchen",
+                self.profile.auto_check_updates,
+            )
+            .clicked()
+            {
+                self.profile.auto_check_updates = !self.profile.auto_check_updates;
+                self.save();
+            }
+            ui.add_space(6.);
+            let status = self.update_status.clone();
+            ui.horizontal_wrapped(|ui| match &status {
+                crate::updater::UpdateStatus::Checking => {
+                    ui.spinner();
+                    ui.label(text("Suche nach neuen Versionen …", 13., p.muted));
+                }
+                crate::updater::UpdateStatus::Downloading { downloaded, total } => {
+                    let msg = match total {
+                        Some(t) if *t > 0 => format!(
+                            "Update wird geladen … {:.0} % ({} / {})",
+                            (*downloaded as f64 / *t as f64 * 100.).clamp(0., 100.),
+                            crate::downloads::format_bytes(*downloaded),
+                            crate::downloads::format_bytes(*t)
+                        ),
+                        _ => format!(
+                            "Update wird geladen … {}",
+                            crate::downloads::format_bytes(*downloaded)
+                        ),
+                    };
+                    ui.spinner();
+                    ui.label(text(msg, 13., p.accent));
+                }
+                crate::updater::UpdateStatus::Installing => {
+                    ui.spinner();
+                    ui.label(text("Update wird installiert und neu gestartet …", 13., p.accent));
+                }
+                crate::updater::UpdateStatus::Available(info) => {
+                    let btn_label = if crate::updater::can_self_update(info) {
+                        format!("Version {} jetzt installieren", info.version)
+                    } else {
+                        format!("Version {} herunterladen", info.version)
+                    };
+                    if action(ui, p, btn_label, true).clicked() {
+                        self.install_update(&ctx, info.clone());
+                    }
+                    if action(ui, p, "Release-Hinweise", false).clicked() {
+                        ctx.open_url(egui::OpenUrl::new_tab(info.html_url.clone()));
+                    }
+                }
+                crate::updater::UpdateStatus::UpToDate => {
+                    if action(ui, p, "Nach Updates suchen", false).clicked() {
+                        self.check_updates(&ctx, true);
+                    }
+                    ui.label(text("Du nutzt bereits die neueste Version.", 13., p.accent));
+                }
+                crate::updater::UpdateStatus::Error(err) => {
+                    if action(ui, p, "Erneut prüfen", false).clicked() {
+                        self.check_updates(&ctx, true);
+                    }
+                    ui.label(text(err, 13., p.warning));
+                }
+                crate::updater::UpdateStatus::Idle => {
+                    if action(ui, p, "Nach Updates suchen", false).clicked() {
+                        self.check_updates(&ctx, true);
+                    }
+                }
+            });
+        });
+        ui.add_space(4.);
+        p.panel_frame(18).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
             ui.label(text("Über MyMediathek", 17., p.text).strong());
             ui.label(text(
                 format!(
@@ -630,5 +759,102 @@ impl App {
                 ui.hyperlink_to("Lizenz von MediathekView", "https://mediathekview.de/lizenz/");
             });
         });
+    }
+
+    /// Subtle banner at the top of the main view whenever a newer GitHub Release is available.
+    pub fn update_banner(&mut self, ui: &mut Ui, p: &Palette) {
+        if self.update_dismissed {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        match self.update_status.clone() {
+            crate::updater::UpdateStatus::Available(info) => {
+                Frame::new()
+                    .fill(p.accent_tint)
+                    .stroke(Stroke::new(1., p.accent))
+                    .corner_radius(10)
+                    .inner_margin(Margin::symmetric(14, 9))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                text(
+                                    format!(
+                                        "Neue Version {} von MyMediathek verfügbar",
+                                        info.version
+                                    ),
+                                    13.,
+                                    p.text,
+                                )
+                                .strong(),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if action(ui, p, "Später", false).clicked() {
+                                    self.update_dismissed = true;
+                                }
+                                if action(ui, p, "Details", false).clicked() {
+                                    ctx.open_url(egui::OpenUrl::new_tab(info.html_url.clone()));
+                                }
+                                let label = if crate::updater::can_self_update(&info) {
+                                    "Jetzt aktualisieren"
+                                } else {
+                                    "Herunterladen"
+                                };
+                                if action(ui, p, label, true).clicked() {
+                                    self.install_update(&ctx, info);
+                                }
+                            });
+                        });
+                    });
+                ui.add_space(8.);
+            }
+            crate::updater::UpdateStatus::Downloading { downloaded, total } => {
+                Frame::new()
+                    .fill(p.panel)
+                    .stroke(Stroke::new(1., p.line))
+                    .corner_radius(10)
+                    .inner_margin(Margin::symmetric(14, 9))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            let msg = match total {
+                                Some(t) if t > 0 => format!(
+                                    "MyMediathek-Update wird geladen … {:.0} % ({} / {})",
+                                    (downloaded as f64 / t as f64 * 100.).clamp(0., 100.),
+                                    crate::downloads::format_bytes(downloaded),
+                                    crate::downloads::format_bytes(t)
+                                ),
+                                _ => format!(
+                                    "MyMediathek-Update wird geladen … {}",
+                                    crate::downloads::format_bytes(downloaded)
+                                ),
+                            };
+                            ui.label(text(msg, 13., p.text));
+                        });
+                    });
+                ui.add_space(8.);
+            }
+            crate::updater::UpdateStatus::Installing => {
+                Frame::new()
+                    .fill(p.panel)
+                    .stroke(Stroke::new(1., p.accent))
+                    .corner_radius(10)
+                    .inner_margin(Margin::symmetric(14, 9))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(text(
+                                "Update wird geprüft und installiert — die App startet gleich neu …",
+                                13.,
+                                p.text,
+                            ));
+                        });
+                    });
+                ui.add_space(8.);
+            }
+            _ => {}
+        }
     }
 }

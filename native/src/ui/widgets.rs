@@ -99,10 +99,11 @@ pub fn icon_action(
             .corner_radius(10),
     );
     let enabled = ui.is_enabled();
+    // egui already applies disabled_alpha to the widget; avoid double-fading the foreground text.
     let fg = if enabled {
         color
     } else {
-        color.gamma_multiply(0.45)
+        color.gamma_multiply(0.85)
     };
     let rect = response.rect;
     let left = rect.center().x - (text_width + 28.) / 2.;
@@ -140,7 +141,7 @@ pub fn icon_text_button(
     let color = if enabled {
         color
     } else {
-        color.gamma_multiply(0.4)
+        color.gamma_multiply(0.85)
     };
     let rect = response.rect;
     let content = 20.
