@@ -21,7 +21,7 @@ use std::{
 };
 
 pub const SCHEMA: &str = "mymediathek-report/v1";
-pub const FEEDBACK_EMAIL: &str = "info@ainauten.com";
+pub const FEEDBACK_EMAIL: &str = "info@etraininghq.com";
 const GITHUB_ISSUES_URL: &str = "https://github.com/MediaPublishing/MyMediathek/issues/new";
 const MIN_DESCRIPTION_CHARS: usize = 10;
 
@@ -41,7 +41,7 @@ fn percent_encode(input: &str) -> String {
     out
 }
 
-/// Builds a `mailto:info@ainauten.com` URL that opens in the user's own email app
+/// Builds a `mailto:` URL that opens a pre-filled draft in the user's default email app
 /// (no GitHub account required).
 pub fn mailto_url(report: &Report) -> String {
     let prefix = match report.kind {
@@ -61,11 +61,55 @@ pub fn mailto_url(report: &Report) -> String {
             if t.previews { "ja" } else { "nein" }
         ));
     }
+    if body.chars().count() > 2000 {
+        body = body.chars().take(1999).collect();
+        body.push('…');
+    }
     format!(
         "mailto:{FEEDBACK_EMAIL}?subject={}&body={}",
         percent_encode(&subject),
         percent_encode(&body)
     )
+}
+
+/// Opens a `mailto:` URL using the operating system's default email handler.
+///
+/// We intentionally bypass `ctx.open_url` / `webbrowser::open`, because on macOS
+/// `webbrowser` resolves the default `https://` web browser and forces `mailto:`
+/// into that browser (which silently drops it when no webmail handler is set),
+/// instead of using the system's configured `mailto:` app.
+pub fn open_mailto(url: &str) -> Result<(), String> {
+    if !url.starts_with("mailto:") {
+        return Err("Ungültiger E-Mail-Link".into());
+    }
+    #[cfg(target_os = "macos")]
+    let output = std::process::Command::new("/usr/bin/open")
+        .arg(url)
+        .output()
+        .map_err(|e| format!("Systemstart fehlgeschlagen: {e}"))?;
+
+    #[cfg(target_os = "windows")]
+    let output = std::process::Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", url])
+        .output()
+        .map_err(|e| format!("Systemstart fehlgeschlagen: {e}"))?;
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let output = std::process::Command::new("xdg-open")
+        .arg(url)
+        .output()
+        .map_err(|e| format!("Systemstart fehlgeschlagen: {e}"))?;
+
+    if output.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        if stderr.is_empty() {
+            Err("kein Standard-E-Mail-Programm gefunden".into())
+        } else {
+            Err(stderr)
+        }
+    }
 }
 
 /// Builds a pre-filled public GitHub issue URL for the draft report.
@@ -361,7 +405,7 @@ impl App {
                     if has_collector {
                         "Melde einen Fehler oder schlag eine Verbesserung vor. Die Meldung landet direkt bei uns im Team und wird dort bearbeitet."
                     } else {
-                        "Melde einen Fehler oder schlag eine Verbesserung vor — einfach per E-Mail an info@ainauten.com (kein GitHub-Konto nötig) oder direkt auf GitHub."
+                        "Melde einen Fehler oder schlag eine Verbesserung vor — einfach per E-Mail (kein GitHub-Konto nötig) oder direkt auf GitHub."
                     },
                     13.,
                     p.muted,
@@ -444,7 +488,7 @@ impl App {
                             if has_collector {
                                 "Titel, Beschreibung und technische Angaben werden ein privates Ticket. Der Kontakt bleibt im internen Eingang und wird nach 30 Tagen gelöscht."
                             } else {
-                                "Per E-Mail öffnet sich dein E-Mail-Programm mit vorausgefüllter Nachricht an info@ainauten.com. Auf GitHub werden niemals persönliche Kontaktdaten vorausgefüllt."
+                                "Per E-Mail öffnet sich dein E-Mail-Programm mit einer vorausgefüllten Nachricht. Auf GitHub werden niemals persönliche Kontaktdaten vorausgefüllt."
                             },
                             12.,
                             p.muted,
@@ -498,16 +542,24 @@ impl App {
                                 )
                             })
                             .inner
-                            .on_hover_text(format!(
-                                "Öffnet dein E-Mail-Programm mit vorausgefüllter Nachricht an {FEEDBACK_EMAIL}"
-                            ))
+                            .on_hover_text(
+                                "Öffnet dein Standard-E-Mail-Programm mit einer vorausgefüllten Nachricht",
+                            )
                             .clicked()
                         {
                             let url = mailto_url(&preview);
-                            ctx.open_url(egui::OpenUrl::new_tab(url));
-                            self.report.message = format!(
-                                "Dein E-Mail-Programm wurde mit einer Nachricht an {FEEDBACK_EMAIL} geöffnet — dort nur noch absenden."
-                            );
+                            match open_mailto(&url) {
+                                Ok(()) => {
+                                    self.report.message =
+                                        "Dein E-Mail-Programm wurde mit einer vorausgefüllten Nachricht geöffnet — dort nur noch absenden."
+                                            .into();
+                                }
+                                Err(err) => {
+                                    self.report.message = format!(
+                                        "E-Mail-Programm konnte nicht geöffnet werden ({err}). Nutze alternativ „Text kopieren“ oder „Auf GitHub melden“."
+                                    );
+                                }
+                            }
                         }
                         if ui
                             .add_enabled_ui(ready, |ui| {
@@ -552,8 +604,7 @@ impl App {
                                 ));
                             }
                             ctx.copy_text(copied);
-                            self.report.message =
-                                format!("Text kopiert — einfach per E-Mail an {FEEDBACK_EMAIL} schicken.");
+                            self.report.message = "Text in die Zwischenablage kopiert.".into();
                         }
                     }
                 });
@@ -682,7 +733,7 @@ mod tests {
     }
 
     #[test]
-    fn mailto_url_encodes_german_text_and_targets_ainauten() {
+    fn mailto_url_encodes_german_text_and_targets_feedback_email() {
         let report = Report {
             schema: SCHEMA.into(),
             report_id: report_id(),
@@ -693,9 +744,10 @@ mod tests {
             technical: None,
         };
         let url = mailto_url(&report);
-        assert!(url.starts_with("mailto:info@ainauten.com?subject="));
+        assert!(url.starts_with("mailto:info@etraininghq.com?subject="));
         assert!(url.contains("&body="));
         assert!(!url.contains(' '));
+        assert!(open_mailto("https://example.com").is_err());
     }
 
     /// Run against the local test collector:

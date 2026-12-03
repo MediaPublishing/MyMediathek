@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.0/MyMediathek-0.2.0.dmg"><strong>⬇ Mac-Download (v0.2.0 · Apple Silicon · Notarized DMG)</strong></a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.1/MyMediathek-0.2.1.dmg"><strong>⬇ Mac-Download (v0.2.1 · Apple Silicon · Notarized DMG)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.2.0">Release-Hinweise &amp; SHA-256</a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.2.1">Release-Hinweise &amp; SHA-256</a>
   &nbsp;·&nbsp;
   <a href="#funktionen-im-überblick">Screenshots</a>
   &nbsp;·&nbsp;
@@ -27,12 +27,12 @@
 
 ## Download & Installation (macOS)
 
-1. Lade [**MyMediathek-0.2.0.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.0/MyMediathek-0.2.0.dmg) herunter (Apple Silicon, macOS 11 oder neuer).
+1. Lade [**MyMediathek-0.2.1.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.1/MyMediathek-0.2.1.dmg) herunter (Apple Silicon, macOS 11 oder neuer).
 2. Öffne das DMG und ziehe **MyMediathek.app** in den Ordner **Programme**.
 3. Starte MyMediathek — App und DMG sind mit Apple Developer ID signiert, von Apple notarisiert und mit Gatekeeper-Ticket gestapelt (keine Sicherheitswarnung). Künftige Releases prüft die App automatisch und installiert sie auf Wunsch direkt per Klick (inkl. SHA-256- und Apple-Notarisierungsprüfung).
 
-> **Prüfsumme (SHA-256):** `5eb43658c9b07ad78d0e0473c23ea8bc2cdc70d94778d8d8797901cf1e3f5623`  
-> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.2.0.dmg`
+> **Prüfsumme (SHA-256):** `79a86f204f07a0c6c834311baee03ab00b1e6aa1cb4782d2a1e5528f9a63f203`  
+> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.2.1.dmg`
 
 ## Funktionen im Überblick
 
@@ -45,7 +45,7 @@
 - **Keine externen Werkzeuge für den Kernbetrieb nötig:** Entpackt `Filmliste-akt.xz` nativ in Rust, speichert Vorschaubilder im begrenzten lokalen Disk-Cache (max. 150 MB) und schützt dein Profil über atomares Schreiben und automatische `.bak`-Sicherungen.
 - **Automatische Standort- & Länderfreigabe (Geoblocking):** Erkennt dein Land automatisch und blendet Sendungen aus, die an deinem Standort ohnehin blockiert wären — inklusive manueller Länderauswahl in den Einstellungen und klarem Hinweis in den Filmdetails.
 - **Automatische In-App-Updates:** Prüft beim Start automatisch auf neue GitHub-Releases, verifiziert Download-Prüfsumme (SHA-256), Apple-Notarisierung und Developer-ID-Team und aktualisiert MyMediathek auf Wunsch mit einem Klick.
-- **Einfaches Feedback ohne GitHub-Konto:** Sendet Fehlerberichte oder Ideen wahlweise per vorausgefüllter E-Mail an `info@ainauten.com`, über GitHub oder per Zwischenablage.
+- **Einfaches Feedback ohne GitHub-Konto:** Sendet Fehlerberichte oder Ideen wahlweise per vorausgefüllter E-Mail im eigenen Mailprogramm, über GitHub oder per Zwischenablage.
 - **Lokaler KI-Zugang über MCP (`--mcp`):** Verbindet Claude Desktop, OpenAI Codex und Gemini CLI per Ein-Klick-Einrichtung rein lokal und nur lesend mit deiner Filmliste, Merkliste und deinem Verlauf.
 
 ---
@@ -92,7 +92,7 @@ cargo test
 bash packaging/macos.sh
 ```
 
-Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.2.0.dmg`.
+Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.2.1.dmg`.
 
 Für signierte und notarisierte Releases:
 
