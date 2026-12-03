@@ -1,0 +1,634 @@
+//! Settings view with cached MCP assistant states (zero per-frame disk I/O) and injection-safe OS file picker.
+
+use crate::{
+    art,
+    catalog::{Accent, Appearance},
+    integrations,
+    ui::{
+        icons::Glyph,
+        theme::{text, Palette},
+        widgets::{action, chip, focus_ring, icon_action, round_icon},
+    },
+    App, Event, PickTarget,
+};
+use egui::{Align, Frame, Layout, Margin, Stroke, Ui, Vec2};
+use std::{path::PathBuf, process::Command, thread};
+
+/// Injection-safe OS file/folder picker using `osascript`'s `on run argv` on macOS.
+pub fn native_pick(target: PickTarget, start: &str) -> Option<String> {
+    let folder = target != PickTarget::Catalog;
+    let start = PathBuf::from(start.trim());
+    let start_dir = if start.is_dir() {
+        Some(start)
+    } else {
+        start.parent().filter(|p| p.is_dir()).map(PathBuf::from)
+    };
+    let output = if cfg!(target_os = "macos") {
+        let prompt = match target {
+            PickTarget::Catalog => "Filmliste auswählen (.json oder .xz)",
+            PickTarget::Folder => "Downloadordner auswählen",
+            PickTarget::Import => "Ordner mit den MediathekView-Einstellungen auswählen",
+        };
+        let invisibles = if target == PickTarget::Import {
+            " with invisibles"
+        } else {
+            ""
+        };
+        let kind = if folder { "folder" } else { "file" };
+        let script = if start_dir.is_some() {
+            format!(
+                "on run argv\n\
+                 set p to item 1 of argv\n\
+                 set d to POSIX file (item 2 of argv)\n\
+                 return POSIX path of (choose {kind} with prompt p default location d{invisibles})\n\
+                 end run"
+            )
+        } else {
+            format!(
+                "on run argv\n\
+                 set p to item 1 of argv\n\
+                 return POSIX path of (choose {kind} with prompt p{invisibles})\n\
+                 end run"
+            )
+        };
+        let mut cmd = Command::new("osascript");
+        cmd.arg("-e").arg(script).arg("--").arg(prompt);
+        if let Some(dir) = start_dir {
+            cmd.arg(dir);
+        }
+        cmd.output()
+    } else if cfg!(target_os = "windows") {
+        let script = if folder {
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"
+        } else {
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Filmliste|*.json;*.xz|Alle Dateien|*.*'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }"
+        };
+        Command::new("powershell")
+            .args(["-NoProfile", "-STA", "-Command", script])
+            .output()
+    } else {
+        let mut command = Command::new("zenity");
+        command.arg("--file-selection");
+        if folder {
+            command.arg("--directory");
+        }
+        command.output()
+    };
+    let output = output.ok()?;
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (output.status.success() && !path.is_empty()).then_some(path)
+}
+
+impl App {
+    pub fn pick_path(&mut self, ctx: &egui::Context, target: PickTarget) {
+        self.picking = true;
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        let start = match target {
+            PickTarget::Catalog => self.catalog_path.clone(),
+            PickTarget::Folder => self.profile.folder.clone(),
+            PickTarget::Import => self.import_dir.clone(),
+        };
+        thread::spawn(move || {
+            let path = native_pick(target, &start);
+            let _ = tx.send(Event::Picked(target, path));
+            ctx.request_repaint();
+        });
+    }
+
+    fn path_row(&mut self, ui: &mut Ui, p: &Palette, target: PickTarget, hint: &str) -> bool {
+        let ctx = ui.ctx().clone();
+        let mut confirmed = false;
+        ui.horizontal(|ui| {
+            let value = match target {
+                PickTarget::Catalog => &mut self.catalog_path,
+                PickTarget::Folder => &mut self.profile.folder,
+                PickTarget::Import => &mut self.import_dir,
+            };
+            let edit = ui.add(
+                egui::TextEdit::singleline(value)
+                    .desired_width((ui.available_width() - 180.).max(120.))
+                    .min_size(Vec2::new(0., 34.))
+                    .align(egui::Align2::LEFT_CENTER)
+                    .hint_text(hint),
+            );
+            if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                confirmed = true;
+            }
+            if target == PickTarget::Folder && edit.lost_focus() {
+                confirmed = true;
+            }
+            let title = match target {
+                PickTarget::Catalog => "Datei wählen …",
+                _ => "Ordner wählen …",
+            };
+            if ui
+                .add_enabled_ui(!self.picking, |ui| {
+                    icon_action(ui, p, Glyph::Folder, title, false, false)
+                })
+                .inner
+                .clicked()
+            {
+                self.pick_path(&ctx, target);
+            }
+        });
+        confirmed
+    }
+
+    fn assistant_row(
+        &mut self,
+        ui: &mut Ui,
+        p: &Palette,
+        assistant: integrations::Assistant,
+        state: integrations::DesktopState,
+    ) {
+        use integrations::DesktopState::*;
+        let ctx = ui.ctx().clone();
+        Frame::new()
+            .fill(p.surface)
+            .corner_radius(12)
+            .inner_margin(Margin::symmetric(16, 12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.;
+                        ui.horizontal(|ui| {
+                            ui.label(text(assistant.name(), 15., p.text).strong());
+                            let (label_str, color) = match state {
+                                Ready => ("Verbunden", p.accent),
+                                Outdated => ("Neu verbinden nötig", p.warning),
+                                NotSet => ("Nicht verbunden", p.muted),
+                                Missing => ("Nicht installiert", p.muted),
+                            };
+                            ui.label(text(label_str, 12., color));
+                        });
+                        ui.label(text(assistant.hint(), 12., p.muted));
+                        if let Some((who, note)) = &self.mcp_note {
+                            if *who == assistant {
+                                ui.label(text(note, 12., p.accent));
+                            }
+                        }
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if round_icon(
+                            ui,
+                            p,
+                            Glyph::Copy,
+                            &format!("Befehl für das Terminal kopieren:\n{}", assistant.command()),
+                            false,
+                            false,
+                        )
+                        .clicked()
+                        {
+                            ctx.copy_text(assistant.command());
+                            self.mcp_note = Some((
+                                assistant,
+                                "Befehl kopiert. Im Terminal einfügen und Enter drücken.".into(),
+                            ));
+                        }
+                        let result = match state {
+                            Ready => ui
+                                .add(egui::Button::new(text("Trennen", 13., p.muted)).frame(false))
+                                .on_hover_text("MyMediathek wieder aus diesem Assistenten entfernen")
+                                .clicked()
+                                .then(|| (assistant.set(false), "Getrennt.")),
+                            Missing => {
+                                ui.add_enabled_ui(false, |ui| {
+                                    icon_action(ui, p, Glyph::Plus, "Verbinden", true, false)
+                                })
+                                .response
+                                .on_disabled_hover_text(
+                                    "Auf diesem Computer nicht gefunden. Mit dem Befehl lässt es sich nach der Installation einrichten.",
+                                );
+                                None
+                            }
+                            NotSet | Outdated => icon_action(
+                                ui,
+                                p,
+                                Glyph::Plus,
+                                "Verbinden",
+                                true,
+                                false,
+                            )
+                            .on_hover_text(
+                                "Trägt MyMediathek in die Einstellungen ein; die alte Datei bleibt als Sicherung daneben.",
+                            )
+                            .clicked()
+                            .then(|| {
+                                (
+                                    assistant.set(true),
+                                    "Verbunden. Den Assistenten einmal neu starten.",
+                                )
+                            }),
+                        };
+                        if let Some((result, done)) = result {
+                            self.mcp_note = Some((
+                                assistant,
+                                match result {
+                                    Ok(()) => done.to_owned(),
+                                    Err(e) => format!("Hat nicht geklappt: {e}"),
+                                },
+                            ));
+                            self.assistant_states = Some(integrations::AssistantStates::refresh());
+                        }
+                    });
+                });
+            });
+        ui.add_space(6.);
+    }
+
+    pub fn settings(&mut self, ui: &mut Ui, p: &Palette) {
+        let ctx = ui.ctx().clone();
+        ui.set_max_width(ui.available_width().min(980.));
+        ui.label(text("Einstellungen", 29., p.text).family(art::heading()));
+        ui.add_space(6.);
+
+        if let Some(warning) = self.profile_warning.clone() {
+            Frame::new()
+                .fill(p.accent_tint)
+                .stroke(Stroke::new(1., p.warning))
+                .corner_radius(10)
+                .inner_margin(Margin::same(14))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(text("Hinweis zum gespeicherten Profil", 15., p.text).strong());
+                    ui.label(text(&warning, 13., p.muted));
+                    if self.profile_write_locked {
+                        ui.add_space(6.);
+                        if action(
+                            ui,
+                            p,
+                            "Mit neuem Profil fortfahren (Speichern wieder aktivieren)",
+                            true,
+                        )
+                        .clicked()
+                        {
+                            self.profile_write_locked = false;
+                            self.profile_warning = None;
+                            self.save();
+                        }
+                    }
+                });
+            ui.add_space(8.);
+        }
+
+        p.panel_frame(18).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(text("Erscheinungsbild", 17., p.text).strong());
+            ui.add_space(4.);
+            let previous = (self.profile.appearance, self.profile.accent);
+            ui.horizontal_wrapped(|ui| {
+                for (mode, name) in [
+                    (Appearance::System, "System"),
+                    (Appearance::Light, "Hell"),
+                    (Appearance::Dark, "Dunkel"),
+                ] {
+                    if chip(ui, p, name, self.profile.appearance == mode).clicked() {
+                        self.profile.appearance = mode;
+                    }
+                }
+            });
+            ui.add_space(10.);
+            ui.label(text("Akzentfarbe", 13., p.muted));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.;
+                for (accent, name) in [
+                    (Accent::Coral, "Koralle"),
+                    (Accent::Turquoise, "Türkis"),
+                    (Accent::Violet, "Violett"),
+                    (Accent::Blue, "Blau"),
+                    (Accent::Graphite, "Grau"),
+                ] {
+                    let selected = self.profile.accent == accent;
+                    let (color, _) = accent.colors(p.is_light);
+                    let (rect, response) =
+                        ui.allocate_exact_size(Vec2::new(64., 58.), egui::Sense::click());
+                    let center = egui::pos2(rect.center().x, rect.top() + 18.);
+                    if selected {
+                        ui.painter()
+                            .circle_stroke(center, 17., Stroke::new(2., p.text));
+                    } else if response.hovered() {
+                        ui.painter()
+                            .circle_stroke(center, 17., Stroke::new(1., p.line));
+                    }
+                    ui.painter().circle_filled(center, 13., art::rgb(color));
+                    if selected {
+                        Glyph::Check.paint(
+                            ui.painter(),
+                            center,
+                            if matches!(accent, Accent::Graphite) && !p.is_light {
+                                egui::Color32::BLACK
+                            } else {
+                                egui::Color32::WHITE
+                            },
+                        );
+                    }
+                    ui.painter().text(
+                        egui::pos2(rect.center().x, rect.bottom() - 8.),
+                        egui::Align2::CENTER_CENTER,
+                        name,
+                        egui::FontId::proportional(12.),
+                        if selected { p.text } else { p.muted },
+                    );
+                    if response.hovered() {
+                        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    focus_ring(ui, p, &response, 10);
+                    if response.clicked() {
+                        self.profile.accent = accent;
+                    }
+                }
+            });
+            if previous != (self.profile.appearance, self.profile.accent) {
+                Palette::apply(&ctx, self.profile.appearance, self.profile.accent);
+                self.save();
+            }
+        });
+        ui.add_space(4.);
+        p.panel_frame(18).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(text("Von MediathekView übernehmen", 17., p.text).strong());
+            ui.label(text(
+                "Übernimmt Filterprofile, Merkliste, Verlauf und den Downloadordner aus einer vorhandenen Installation.",
+                13.,
+                p.muted,
+            ));
+            ui.add_space(4.);
+            if self.path_row(ui, p, PickTarget::Import, "Ordner mit den Einstellungen") {
+                self.import(&ctx);
+            }
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled_ui(!self.importing, |ui| {
+                        action(
+                            ui,
+                            p,
+                            if self.importing {
+                                "Import läuft …"
+                            } else {
+                                "Importieren"
+                            },
+                            true,
+                        )
+                    })
+                    .inner
+                    .clicked()
+                {
+                    self.import(&ctx);
+                }
+                if ui
+                    .add_enabled_ui(!self.importing, |ui| {
+                        action(ui, p, "Nur Merkliste aktualisieren", false)
+                    })
+                    .inner
+                    .clicked()
+                {
+                    self.import_bookmarks(&ctx);
+                }
+            });
+        });
+        ui.add_space(4.);
+        p.panel_frame(18).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(text("Filmliste und Wiedergabe", 17., p.text).strong());
+            ui.add_space(4.);
+            ui.label(text("Filmliste", 13., p.muted));
+            if self.path_row(
+                ui,
+                p,
+                PickTarget::Catalog,
+                "Pfad zu einer Filmliste (.json oder .xz)",
+            ) {
+                self.profile.catalog_path = self.catalog_path.clone();
+                self.save();
+                self.load_catalog(&ctx, Some(PathBuf::from(self.catalog_path.trim())));
+            }
+            ui.add_space(8.);
+            ui.label(text(
+                "Qualität beim Abspielen und Herunterladen",
+                13.,
+                p.muted,
+            ));
+            ui.horizontal_wrapped(|ui| {
+                for (i, name) in ["Standard", "HD", "Klein"].iter().enumerate() {
+                    if chip(ui, p, name, self.profile.quality == i).clicked() {
+                        self.profile.quality = i;
+                        self.save();
+                    }
+                }
+            });
+            ui.add_space(8.);
+            ui.label(text("Downloadordner", 13., p.muted));
+            if self.path_row(ui, p, PickTarget::Folder, "Standard: Downloads") {
+                self.save();
+            }
+            ui.add_space(8.);
+            if chip(
+                ui,
+                p,
+                "Importierte Sperrliste anwenden",
+                self.profile.use_blacklist,
+            )
+            .clicked()
+            {
+                self.profile.use_blacklist = !self.profile.use_blacklist;
+                self.modified = true;
+                self.save();
+            }
+            ui.add_space(8.);
+            ui.horizontal(|ui| {
+                let count = self.profile.hidden.len();
+                ui.label(text(
+                    match count {
+                        0 => "Keine Sendungen ausgeblendet.".to_owned(),
+                        1 => "1 Sendung aus den Übersichten ausgeblendet.".to_owned(),
+                        n => format!("{n} Sendungen aus den Übersichten ausgeblendet."),
+                    },
+                    13.,
+                    p.muted,
+                ));
+                if count > 0 && action(ui, p, "Alle wieder einblenden", false).clicked() {
+                    self.profile.hidden.clear();
+                    self.modified = true;
+                    self.save();
+                }
+            });
+        });
+        ui.add_space(4.);
+        p.panel_frame(16).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(text("Bevorzugte Sender", 17., p.text).strong());
+            ui.label(text(
+                "Deine bevorzugten Sender erscheinen unter „Entdecken“ und bei der Sortierung „Für mich“ zuerst.",
+                13.,
+                p.muted,
+            ));
+            ui.horizontal(|ui| {
+                let all = self
+                    .channels
+                    .iter()
+                    .all(|c| self.profile.favorites.contains(c));
+                if ui
+                    .add_enabled_ui(!all, |ui| action(ui, p, "Alle auswählen", false))
+                    .inner
+                    .clicked()
+                {
+                    self.profile.favorites.extend(self.channels.iter().cloned());
+                    self.modified = true;
+                    self.save();
+                }
+                if ui
+                    .add_enabled_ui(!self.profile.favorites.is_empty(), |ui| {
+                        action(ui, p, "Keine", false)
+                    })
+                    .inner
+                    .clicked()
+                {
+                    self.profile.favorites.clear();
+                    self.modified = true;
+                    self.save();
+                }
+                ui.label(text(
+                    format!(
+                        "{} von {} ausgewählt",
+                        self.channels
+                            .iter()
+                            .filter(|c| self.profile.favorites.contains(*c))
+                            .count(),
+                        self.channels.len()
+                    ),
+                    12.,
+                    p.muted,
+                ));
+            });
+            ui.add_space(4.);
+            let mut toggle_channel = None;
+            ui.horizontal_wrapped(|ui| {
+                for channel in &self.channels {
+                    let favorite = self.profile.favorites.contains(channel);
+                    if chip(ui, p, channel, favorite).clicked() {
+                        toggle_channel = Some((channel.clone(), favorite));
+                    }
+                }
+            });
+            if let Some((channel, was_favorite)) = toggle_channel {
+                if was_favorite {
+                    self.profile.favorites.remove(&channel);
+                } else {
+                    self.profile.favorites.insert(channel);
+                }
+                self.modified = true;
+                self.save();
+            }
+        });
+        ui.add_space(4.);
+        // Populate assistant state snapshot once on entering Settings instead of every frame.
+        let cached = self
+            .assistant_states
+            .get_or_insert_with(integrations::AssistantStates::refresh)
+            .clone();
+        p.panel_frame(18).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(text("KI-Zugang für ChatGPT, Claude und Gemini (MCP)", 17., p.text).strong());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if round_icon(ui, p, Glyph::Refresh, "Status neu prüfen", false, false)
+                        .clicked()
+                    {
+                        self.assistant_states = Some(integrations::AssistantStates::refresh());
+                    }
+                });
+            });
+            ui.label(text(
+                "Dein KI-Assistent kann dann in deiner Filmliste suchen und deine Merkliste lesen. Läuft komplett auf deinem Computer, ohne Konto und ohne Server. Nur lesend.",
+                13.,
+                p.muted,
+            ));
+            ui.add_space(8.);
+            if cached.temporary {
+                ui.label(text(
+                    "Hinweis: MyMediathek läuft gerade nicht aus dem Programme-Ordner. Zieh die App zuerst in „Programme“ und richte den Zugang dann von dort ein.",
+                    13.,
+                    p.warning,
+                ));
+                ui.add_space(6.);
+            }
+            for assistant in integrations::Assistant::ALL {
+                self.assistant_row(ui, p, assistant, cached.get(assistant));
+            }
+            ui.add_space(4.);
+            egui::CollapsingHeader::new(text(
+                "Andere Programme (Cursor, Windsurf, LM Studio …)",
+                13.,
+                p.text,
+            ))
+            .id_salt("mcp_other")
+            .show(ui, |ui| {
+                let mut shown = cached.generic_json.clone();
+                ui.add(
+                    egui::TextEdit::multiline(&mut shown)
+                        .code_editor()
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(6)
+                        .interactive(false),
+                );
+                ui.horizontal(|ui| {
+                    if icon_action(ui, p, Glyph::Copy, "Einstellung kopieren", false, false)
+                        .clicked()
+                    {
+                        ctx.copy_text(cached.generic_json.clone());
+                        self.status = "MCP-Einstellung kopiert".into();
+                    }
+                    ui.label(text(
+                        "In die MCP-Einstellungen des Assistenten einfügen. Werkzeuge: Sendungen suchen, Sender, Reihen, Merkliste, Verlauf.",
+                        12.,
+                        p.muted,
+                    ));
+                });
+            });
+        });
+        ui.add_space(4.);
+        p.panel_frame(18).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(text("Über MyMediathek", 17., p.text).strong());
+            ui.label(text(
+                format!(
+                    "Version {}. Freie Software unter der GPL Version 3. Ein unabhängiges Projekt, nicht verbunden mit MediathekView oder den Sendern.",
+                    env!("CARGO_PKG_VERSION")
+                ),
+                13.,
+                p.muted,
+            ));
+            ui.add_space(6.);
+            for (title, body) in [
+                (
+                    "Filmliste",
+                    "Die Liste der Sendungen stammt vom MediathekView-Projekt (mediathekview.de).",
+                ),
+                (
+                    "Vorbild",
+                    "Funktionsumfang und Import orientieren sich an MediathekView (GPL Version 3). MyMediathek ist eigenständig neu geschrieben.",
+                ),
+                (
+                    "Inhalte",
+                    "Sendungen, Beschreibungen und Vorschaubilder gehören den jeweiligen Sendern und werden nur verlinkt und angezeigt.",
+                ),
+                (
+                    "Bausteine",
+                    "Gebaut mit Rust, egui und weiteren freien Bibliotheken; deren Lizenzen stehen in den Quellen.",
+                ),
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(text(title, 13., p.text).strong());
+                    ui.label(text(body, 13., p.muted));
+                });
+            }
+            ui.add_space(4.);
+            ui.horizontal(|ui| {
+                ui.hyperlink_to("MediathekView", "https://mediathekview.de/");
+                ui.label(text("·", 13., p.muted));
+                ui.hyperlink_to("Lizenz von MediathekView", "https://mediathekview.de/lizenz/");
+            });
+        });
+    }
+}
