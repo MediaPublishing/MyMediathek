@@ -45,6 +45,7 @@ img { display: block; max-width: 100%; height: auto; }
 .header-inner, .footer { display: flex; align-items: center; justify-content: space-between; gap: .65rem 1.25rem; flex-wrap: wrap; padding-block: .8rem; }
 .brand { display: inline-flex; align-items: center; gap: .6rem; text-decoration: none; color: inherit; font-weight: 750; }
 .header-inner nav, .footer div { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; }
+.header-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .header-inner nav a { padding-block: .35rem; }
 .hero { padding-block: clamp(2.6rem, 7vw, 5.8rem) clamp(1.2rem, 3vw, 2.5rem); }
 h1, h2, h3 { line-height: 1.09; margin: 0; text-wrap: balance; }
