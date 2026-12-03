@@ -11,12 +11,6 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <header>
-    <div class="wrap bar">
-      <a class="brand" href="https://www.ainauten.com/"><img src="/assets/nauti-logo.png" width="36" height="36" alt="">AInauten</a>
-      <a href="#mediathekview">Über MediathekView</a>
-    </div>
-  </header>
   <main class="wrap">
     <section class="hero" aria-labelledby="title">
       <div>
@@ -25,20 +19,58 @@
         <p class="intro">Finde Sendungen der öffentlich-rechtlichen Mediatheken, merke dir Beiträge und schau sie direkt in der App.</p>
         <div class="actions">
           <a class="button" href="#download">Mac-Download</a>
-          <a class="button secondary" href="https://github.com/MediaPublishing/MyMediathek">Quellcode auf GitHub</a>
+          <a class="button secondary" target="_blank" rel="noopener noreferrer" href="https://github.com/MediaPublishing/MyMediathek">Quellcode auf GitHub</a>
         </div>
       </div>
-      <figure>
-        <img src="/assets/app.png" width="1230" height="790" alt="MyMediathek mit Suchleiste, Merkliste und Beispielsendungen">
-        <figcaption>MyMediathek mit Beispieldaten</figcaption>
+      <figure class="overview">
+        <a href="/assets/overview.webp" aria-label="Gesamtübersicht in Originalgröße anzeigen">
+          <img src="/assets/overview.webp" width="1920" height="1027" alt="Gesamtübersicht mit Empfehlungen, Schnellfiltern und Sendungen aus der geladenen Filmliste">
+        </a>
+        <figcaption>Gesamtübersicht mit Empfehlungen, aktuellen Sendungen und Zugriff auf Merkliste, Verlauf und Abos.</figcaption>
       </figure>
     </section>
+    <section class="features" aria-labelledby="features-title">
+      <h2 id="features-title">MyMediathek im Einsatz</h2>
+      <article class="feature">
+        <div>
+          <h3>Sendungen gezielt filtern</h3>
+          <p>Wähle Sender, Dauer und Thema. Grenze die Treffer nach HD, Untertiteln, Hörfassung oder Gebärdensprache ein und speichere die Suche für später.</p>
+        </div>
+        <a href="/assets/filters.webp" aria-label="Filteransicht in Originalgröße anzeigen">
+          <img src="/assets/filters.webp" width="1681" height="738" alt="Filter für Sender, Dauer, Thema, Format und Barrierefreiheit">
+        </a>
+      </article>
+      <article class="feature">
+        <div>
+          <h3>Alle Filmdetails auf einen Blick</h3>
+          <p>In der Detailansicht findest du Beschreibung, Laufzeit und verfügbare Formate. Von dort kannst du einen Film abspielen, merken oder herunterladen.</p>
+        </div>
+        <a href="/assets/details.webp" aria-label="Filmdetails in Originalgröße anzeigen">
+          <img src="/assets/details.webp" width="930" height="846" alt="Detailansicht von Die Kanzlei – Weites Land mit Vorschaubild, Laufzeit und Aktionen">
+        </a>
+      </article>
+      <article class="feature">
+        <div>
+          <h3>Die App für dich einrichten</h3>
+          <p>Wähle deine Akzentfarbe, bevorzugte Sender und die Wiedergabequalität. Bestehende Filterprofile und Merklisten kannst du aus MediathekView übernehmen.</p>
+        </div>
+        <a href="/assets/settings.webp" aria-label="Einstellungen in Originalgröße anzeigen">
+          <img src="/assets/settings.webp" width="996" height="1022" alt="Einstellungen für Erscheinungsbild, MediathekView-Import, Wiedergabe und bevorzugte Sender">
+        </a>
+      </article>
+      <article class="feature">
+        <div>
+          <h3>Mit AI in der Filmliste suchen</h3>
+          <p>Über MCP können Claude Desktop, Codex und Gemini CLI lokal in deiner Filmliste suchen und deine Merkliste lesen.</p>
+        </div>
+        <a href="/assets/mcp.webp" aria-label="MCP-Ansicht in Originalgröße anzeigen">
+          <img src="/assets/mcp.webp" width="991" height="395" alt="MCP-Einstellungen mit Optionen für Claude, Codex und Gemini">
+        </a>
+      </article>
+    </section>
     <section id="mediathekview" class="credit" aria-labelledby="credit-title">
-      <div>
-        <h2 id="credit-title">Danke, MediathekView!</h2>
-        <p>MyMediathek nutzt die Filmliste von <a href="https://mediathekview.de/">MediathekView</a> und orientiert sich am Originalprojekt. Wir schätzen die jahrelange Arbeit des Teams sehr. Dass wir Sendungen aus so vielen Mediatheken an einem Ort finden können, verdanken wir seiner Arbeit. Wenn dir die Filmliste hilft, empfehlen wir dir, das Originalprojekt mit einer Spende zu unterstützen.</p>
-      </div>
-      <a class="button secondary" href="https://mediathekview.de/spenden/">MediathekView unterstützen</a>
+      <h2 id="credit-title">Danke, MediathekView!</h2>
+      <p>MyMediathek nutzt die Filmliste von <a target="_blank" rel="noopener noreferrer" href="https://mediathekview.de/">MediathekView</a>. Dass wir Sendungen aus so vielen Mediatheken an einem Ort finden können, verdanken wir diesem Team. <a target="_blank" rel="noopener noreferrer" href="https://mediathekview.de/spenden/">Unterstütze es mit einer Spende.</a></p>
     </section>
     <section id="download" class="download" aria-labelledby="download-title">
       <h2 id="download-title">MyMediathek für macOS</h2>
@@ -47,8 +79,8 @@
   </main>
   <footer class="wrap bar">
     <span>MyMediathek · Freie Software unter GPLv3</span>
-    <a href="https://learn.ainauten.com/impressum/">Impressum</a>
-    <a href="https://learn.ainauten.com/privacy/">Datenschutz</a>
+    <a target="_blank" rel="noopener noreferrer" href="https://learn.ainauten.com/impressum/">Impressum</a>
+    <a target="_blank" rel="noopener noreferrer" href="https://learn.ainauten.com/privacy/">Datenschutz</a>
   </footer>
 </body>
 </html>

@@ -15,10 +15,8 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 img { max-width: 100%; }
 .wrap { width: min(1170px, calc(100% - 2.5rem)); margin-inline: auto; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; min-height: 68px; flex-wrap: wrap; }
-header { border-bottom: 1px solid var(--line); }
-.brand, .app-name { display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; }
-.brand { text-decoration: none; color: inherit; }
-.hero { display: grid; grid-template-columns: .86fr 1.14fr; align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3rem, 8vw, 7rem); }
+.app-name { display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; }
+.hero { padding-block: clamp(2.5rem, 6vw, 5rem); }
 h1, h2 { margin: 0; line-height: 1.06; letter-spacing: -.045em; }
 h1 { overflow-wrap: anywhere; font-size: clamp(2.55rem, 5vw, 4.6rem); margin-top: 1rem; }
 h2 { font-size: clamp(1.85rem, 3vw, 2.6rem); }
@@ -29,13 +27,19 @@ p { max-width: 63ch; }
 .button:hover { background: oklch(40% .19 297); }
 .button.secondary { background: transparent; color: var(--accent); border: 1px solid currentColor; }
 .button.secondary:hover { background: oklch(91% .05 298); }
-figure img { display: block; width: 100%; height: auto; border-radius: .85rem; box-shadow: 0 16px 42px oklch(25% .058 298 / .19); }
+.overview { margin-top: clamp(2rem, 4vw, 3.5rem); }
+.overview img, .feature img { display: block; width: 100%; height: auto; border-radius: .85rem; box-shadow: 0 16px 42px oklch(25% .058 298 / .19); }
 figcaption { margin-top: .8rem; color: var(--muted); font-size: .85rem; }
-.credit { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1.4rem; padding: clamp(1.4rem, 4vw, 3rem); background: oklch(94% .038 298); border: 1px solid var(--line); border-radius: 1rem; }
+.features { margin-bottom: clamp(3rem, 7vw, 6rem); }
+.feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: clamp(1rem, 5vw, 4rem); padding-block: clamp(1.6rem, 4vw, 3rem); border-bottom: 1px solid var(--line); }
+.feature h3 { font-size: clamp(1.35rem, 2.5vw, 1.9rem); line-height: 1.15; margin: 0; }
+.feature p { margin: .65rem 0 0; color: var(--muted); }
+.feature img { border: 1px solid var(--line); box-shadow: none; }
+.feature a, .overview a { display: block; border-radius: .85rem; }
+.credit { padding: clamp(1.4rem, 4vw, 3rem); background: oklch(94% .038 298); border: 1px solid var(--line); border-radius: 1rem; }
 .credit p, .download p { margin-bottom: 0; }
 .download { padding-block: clamp(2.7rem, 6vw, 5rem); }
 footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
 @media (max-width: 760px) {
-  .hero, .credit { grid-template-columns: minmax(0, 1fr); }
-  .credit .button { justify-self: start; }
+  .feature { grid-template-columns: minmax(0, 1fr); }
 }
