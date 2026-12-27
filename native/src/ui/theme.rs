@@ -120,6 +120,23 @@ impl Palette {
                 }
                 style.spacing.item_spacing = Vec2::new(9., 8.);
                 style.spacing.button_padding = Vec2::new(12., 7.);
+                // Native macOS-style overlay scrollbars: completely invisible at rest so no thin
+                // vertical line ever clings to cards or hero banners, appearing softly only while scrolling.
+                let mut scroll = egui::style::ScrollStyle::floating();
+                scroll.bar_width = 6.;
+                scroll.bar_inner_margin = 6.;
+                scroll.bar_outer_margin = 2.;
+                scroll.floating_width = 6.;
+                scroll.floating_allocated_width = 0.;
+                scroll.dormant_background_opacity = 0.;
+                scroll.dormant_handle_opacity = 0.;
+                scroll.active_background_opacity = 0.;
+                scroll.active_handle_opacity = 0.45;
+                scroll.interact_background_opacity = 0.12;
+                scroll.interact_handle_opacity = 0.72;
+                scroll.foreground_color = false;
+                scroll.handle_min_length = 28.;
+                style.spacing.scroll = scroll;
             });
         }
     }

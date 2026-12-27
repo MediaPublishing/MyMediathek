@@ -1,6 +1,7 @@
 //! Settings view with cached MCP assistant states (zero per-frame disk I/O) and injection-safe OS file picker.
 
 use crate::{
+    geo,
     art,
     catalog::{Accent, Appearance},
     integrations,
@@ -187,11 +188,20 @@ impl App {
                             ));
                         }
                         let result = match state {
-                            Ready => ui
-                                .add(egui::Button::new(text("Trennen", 13., p.muted)).frame(false))
-                                .on_hover_text("MyMediathek wieder aus diesem Assistenten entfernen")
-                                .clicked()
-                                .then(|| (assistant.set(false), "Getrennt.")),
+                            Ready => {
+                                let resp = ui
+                                    .add(
+                                        egui::Button::new(text("Trennen", 13., p.muted))
+                                            .frame(false),
+                                    )
+                                    .on_hover_text(
+                                        "MyMediathek wieder aus diesem Assistenten entfernen",
+                                    );
+                                if resp.hovered() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                }
+                                resp.clicked().then(|| (assistant.set(false), "Getrennt."))
+                            }
                             Missing => {
                                 ui.add_enabled_ui(false, |ui| {
                                     icon_action(ui, p, Glyph::Plus, "Verbinden", true, false)
@@ -240,7 +250,18 @@ impl App {
     pub fn settings(&mut self, ui: &mut Ui, p: &Palette) {
         let ctx = ui.ctx().clone();
         ui.set_max_width(ui.available_width().min(980.));
-        ui.label(text("Einstellungen", 29., p.text).family(art::heading()));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(text("Einstellungen", 29., p.text).family(art::heading()));
+            if ui.add(egui::Button::new(text(
+                if self.news_expanded { "Versionsverlauf ausblenden" } else { "Versionsverlauf anzeigen" },
+                13., p.muted,
+            )).frame(false)).clicked() {
+                self.news_expanded = !self.news_expanded;
+            }
+        });
+        if self.news_expanded {
+            self.news_history(ui, p);
+        }
         ui.add_space(6.);
 
         if let Some(warning) = self.profile_warning.clone() {
@@ -271,6 +292,118 @@ impl App {
                 });
             ui.add_space(8.);
         }
+
+        p.panel_frame(18).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(text("Quellen", 17., p.text).strong());
+            ui.label(text(
+                "Ausgeschaltete Quellen verschwinden aus Navigation, Suche, Listen und eigenen Kanälen.",
+                12.,
+                p.muted,
+            ));
+            ui.add_space(4.);
+            let before = self.profile.sources.clone();
+            ui.horizontal_wrapped(|ui| {
+                if chip(ui, p, "Mediathek (ARD, ZDF, ARTE …)", self.profile.sources.mediathek).clicked() {
+                    self.profile.sources.mediathek = !self.profile.sources.mediathek;
+                }
+                if chip(ui, p, "Internet Archive", self.profile.sources.archive).clicked() {
+                    self.profile.sources.archive = !self.profile.sources.archive;
+                }
+                if chip(ui, p, "YouTube (ausgewählte Kanäle)", self.profile.sources.youtube).clicked() {
+                    self.profile.sources.youtube = !self.profile.sources.youtube;
+                }
+            });
+            if before != self.profile.sources {
+                self.save();
+                if before.youtube != self.profile.sources.youtube {
+                    if self.profile.sources.youtube && self.youtube.items.is_empty() {
+                        self.youtube_refresh(&ctx);
+                    } else {
+                        self.youtube_sync_catalog(&ctx);
+                    }
+                }
+                if self.profile.sources.archive && !before.archive {
+                    self.ensure_archive_channel_loaded(&ctx, 0);
+                }
+            }
+            if self.profile.sources.youtube {
+                ui.add_space(8.);
+                ui.label(text("Eigenes YouTube-Profil für „Meine Kanäle“", 13., p.text).strong());
+                ui.label(text(
+                    "Optional: yt-dlp liest beim Zusammenstellen die Anmeldung aus diesem Browser, um neue Videos deiner Abos zu finden. Die App speichert keine Zugangsdaten. macOS fragt beim ersten Mal nach der Schlüsselbund-Freigabe.",
+                    12.,
+                    p.muted,
+                ));
+                ui.horizontal_wrapped(|ui| {
+                    for (code, label) in [
+                        ("", "Nicht verwenden"),
+                        ("safari", "Safari"),
+                        ("chrome", "Chrome"),
+                        ("firefox", "Firefox"),
+                        ("brave", "Brave"),
+                        ("edge", "Edge"),
+                    ] {
+                        if chip(ui, p, label, self.profile.youtube_browser == code).clicked() {
+                            self.profile.youtube_browser = code.into();
+                            self.save();
+                        }
+                    }
+                });
+                if self.youtube.tool.is_none() {
+                    ui.label(text("yt-dlp fehlt. Im Terminal installieren: brew install yt-dlp", 12., p.warning));
+                }
+            }
+
+            ui.add_space(10.);
+            ui.label(text("Deutschland-Zugang (nur für diese App)", 13., p.text).strong());
+            ui.label(text(
+                "Für Sendungen und Videos, die an deinem Standort gesperrt sind. Trage den SOCKS5- oder HTTP-Zugang eines Servers in Deutschland ein, etwa von deinem VPN-Anbieter. Der Rest des Computers bleibt unverändert. Die Adresse wird im Profil dieser App gespeichert.",
+                12.,
+                p.muted,
+            ));
+            ui.horizontal_wrapped(|ui| {
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut self.profile.proxy_url)
+                        .hint_text("socks5://benutzer:passwort@de.server.example:1080")
+                        .password(!self.proxy_show)
+                        .desired_width(330.),
+                );
+                if ui.small_button(if self.proxy_show { "Verbergen" } else { "Zeigen" }).clicked() {
+                    self.proxy_show = !self.proxy_show;
+                }
+                let label = if self.proxy_testing { "Prüft …" } else { "Verbindung testen" };
+                if action(ui, p, label, false).clicked() {
+                    geo::configure(&self.profile.proxy_url, &self.profile.proxy_mode);
+                    self.save();
+                    self.test_proxy(&ctx);
+                }
+                if field.lost_focus() {
+                    geo::configure(&self.profile.proxy_url, &self.profile.proxy_mode);
+                    self.refresh_geo_filter();
+                    self.save();
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                for (code, label) in [
+                    ("off", "Aus"),
+                    ("auto", "Automatisch (nur gesperrte Inhalte)"),
+                    ("always", "Immer"),
+                ] {
+                    let current = if self.profile.proxy_mode.is_empty() { "auto" } else { self.profile.proxy_mode.as_str() };
+                    if chip(ui, p, label, current == code).clicked() {
+                        self.profile.proxy_mode = code.into();
+                        geo::configure(&self.profile.proxy_url, &self.profile.proxy_mode);
+                        self.refresh_geo_filter();
+                        self.save();
+                    }
+                }
+            });
+            if let Some(note) = &self.proxy_note {
+                ui.label(text(note, 12., p.muted));
+            }
+        });
+        ui.add_space(8.);
 
         p.panel_frame(18).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -472,6 +605,18 @@ impl App {
             if chip(
                 ui,
                 p,
+                "Autoplay (nächste Folge oder ähnliche Sendung automatisch starten)",
+                self.profile.autoplay,
+            )
+            .clicked()
+            {
+                self.profile.autoplay = !self.profile.autoplay;
+                self.save();
+            }
+            ui.add_space(8.);
+            if chip(
+                ui,
+                p,
                 "Importierte Sperrliste anwenden",
                 self.profile.use_blacklist,
             )
@@ -505,7 +650,7 @@ impl App {
             ui.set_min_width(ui.available_width());
             ui.label(text("Bevorzugte Sender", 17., p.text).strong());
             ui.label(text(
-                "Deine bevorzugten Sender erscheinen unter „Entdecken“ und bei der Sortierung „Für mich“ zuerst.",
+                "Deine bevorzugten Sender werden direkt als Standard-Filter für „Entdecken“, „Alle Sendungen“, „Im Fokus“ und den TV-Guide übernommen (im Filter jederzeit über „Alle Sender“ aufhebbar).",
                 13.,
                 p.muted,
             ));
@@ -520,8 +665,7 @@ impl App {
                     .clicked()
                 {
                     self.profile.favorites.extend(self.channels.iter().cloned());
-                    self.modified = true;
-                    self.save();
+                    self.sync_favorites_to_filter();
                 }
                 if ui
                     .add_enabled_ui(!self.profile.favorites.is_empty(), |ui| {
@@ -531,8 +675,7 @@ impl App {
                     .clicked()
                 {
                     self.profile.favorites.clear();
-                    self.modified = true;
-                    self.save();
+                    self.sync_favorites_to_filter();
                 }
                 ui.label(text(
                     format!(
@@ -563,8 +706,7 @@ impl App {
                 } else {
                     self.profile.favorites.insert(channel);
                 }
-                self.modified = true;
-                self.save();
+                self.sync_favorites_to_filter();
             }
         });
         ui.add_space(4.);

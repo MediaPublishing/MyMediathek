@@ -181,6 +181,56 @@ fn get_following_public_redirects(
     Err("Zu viele Weiterleitungen.".into())
 }
 
+/// Checks whether a public video/stream URL is still reachable (HTTP 2xx) without downloading it.
+/// Uses HTTP HEAD first and falls back to a 1-byte Range GET when a server rejects HEAD (405/501).
+pub fn check_public_url_alive(initial_url: &str, timeout: Duration) -> bool {
+    let agent = build_agent(timeout, true);
+    let Ok(mut current) = validate_public_url(initial_url, false) else {
+        return false;
+    };
+    for _ in 0..=MAX_REDIRECTS {
+        let Ok(response) = agent
+            .head(current.as_str())
+            .header("User-Agent", "MyMediathek/0.2")
+            .call()
+        else {
+            return false;
+        };
+        let status = response.status().as_u16();
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            let Some(location) = response
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+            else {
+                return false;
+            };
+            let Ok(next) = current.join(location) else {
+                return false;
+            };
+            let Ok(valid) = validate_public_url(next.as_str(), false) else {
+                return false;
+            };
+            current = valid;
+            continue;
+        }
+        if (200..300).contains(&status) {
+            return true;
+        }
+        if matches!(status, 405 | 501) {
+            return agent
+                .get(current.as_str())
+                .header("User-Agent", "MyMediathek/0.2")
+                .header("Range", "bytes=0-0")
+                .call()
+                .map(|r| (200..300).contains(&r.status().as_u16()))
+                .unwrap_or(false);
+        }
+        return false;
+    }
+    false
+}
+
 /// Fetches a public URL into memory with strict size, timeout, and SSRF checks.
 pub fn fetch_public_bytes(
     url: &str,
@@ -336,6 +386,14 @@ mod tests {
         assert!(validate_public_url("file:///etc/passwd", false).is_err());
         assert!(validate_public_url("http://93.184.216.34/", true).is_err());
         assert!(validate_public_url("https://93.184.216.34/", true).is_ok());
+        assert!(!check_public_url_alive(
+            "http://127.0.0.1/video.mp4",
+            Duration::from_secs(1)
+        ));
+        assert!(!check_public_url_alive(
+            "file:///etc/passwd",
+            Duration::from_secs(1)
+        ));
     }
 
     #[test]

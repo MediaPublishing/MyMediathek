@@ -53,6 +53,9 @@ pub fn chip(ui: &mut Ui, p: &Palette, label_text: &str, active: bool) -> Respons
             .corner_radius(16)
             .min_size(Vec2::new(0., 32.)),
     );
+    if ui.is_enabled() && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     focus_ring(ui, p, &response, 18);
     response
 }
@@ -64,6 +67,9 @@ pub fn action(ui: &mut Ui, p: &Palette, s: impl Into<String>, primary: bool) -> 
             .stroke(Stroke::new(1., if primary { p.accent } else { p.line }))
             .corner_radius(8),
     );
+    if ui.is_enabled() && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     focus_ring(ui, p, &response, 10);
     response
 }
@@ -116,6 +122,9 @@ pub fn icon_action(
         fg,
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label_text));
+    if enabled && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     focus_ring(ui, p, &response, 12);
     response
 }
@@ -161,6 +170,9 @@ pub fn icon_text_button(
         color,
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label_text));
+    if enabled && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     focus_ring(ui, p, &response, 12);
     response
 }
@@ -180,9 +192,13 @@ pub fn glyph_button_sized(
     let response = ui.add(
         Button::new(())
             .min_size(Vec2::splat(size))
-            .selected(active)
+            .fill(if active { p.accent_tint } else { p.surface })
+            .stroke(Stroke::new(1., if active { p.accent } else { p.line }))
             .corner_radius(10),
     );
+    if ui.is_enabled() && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     focus_ring(ui, p, &response, 12);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
     glyph.paint(
@@ -239,8 +255,20 @@ pub fn round_icon(
     response.on_hover_text(title)
 }
 
-/// One row of the left navigation: fixed height, icon and label, no movement on hover.
+/// One row of the left navigation: fixed height, icon and label, optional right-hand pill badge.
 pub fn nav_row(ui: &mut Ui, p: &Palette, glyph: Glyph, label_text: &str, active: bool) -> Response {
+    nav_row_with_badge(ui, p, glyph, label_text, None, false, active)
+}
+
+pub fn nav_row_with_badge(
+    ui: &mut Ui,
+    p: &Palette,
+    glyph: Glyph,
+    label_text: &str,
+    badge: Option<&str>,
+    badge_accent: bool,
+    active: bool,
+) -> Response {
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.), Sense::click());
     let painter = ui.painter();
@@ -257,12 +285,37 @@ pub fn nav_row(ui: &mut Ui, p: &Palette, glyph: Glyph, label_text: &str, active:
         p.muted
     };
     glyph.paint(painter, pos2(rect.left() + 20., rect.center().y), color);
+    let badge_reserve = if let Some(b) = badge {
+        let bgal = painter.layout_no_wrap(
+            b.to_owned(),
+            FontId::new(10.5, art::heading()),
+            if badge_accent { p.on_accent } else { p.muted },
+        );
+        let bw = (bgal.size().x + 12.).max(22.);
+        let brect = Rect::from_center_size(
+            pos2(rect.right() - 8. - bw / 2., rect.center().y),
+            Vec2::new(bw, 18.),
+        );
+        painter.rect_filled(
+            brect,
+            9,
+            if badge_accent { p.accent } else { p.surface_hover },
+        );
+        painter.galley(
+            brect.center() - bgal.size() / 2.,
+            bgal,
+            if badge_accent { p.on_accent } else { p.muted },
+        );
+        bw + 14.
+    } else {
+        8.
+    };
     let mut job = egui::text::LayoutJob::simple_singleline(
         label_text.to_owned(),
         FontId::proportional(14.),
         if active { p.accent } else { p.text },
     );
-    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 52.).max(10.));
+    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 44. - badge_reserve).max(10.));
     let galley = painter.layout_job(job);
     painter.galley(
         pos2(rect.left() + 42., rect.center().y - galley.size().y / 2.),
@@ -279,13 +332,60 @@ pub fn nav_row(ui: &mut Ui, p: &Palette, glyph: Glyph, label_text: &str, active:
     response
 }
 
-pub fn nav_section(ui: &mut Ui, p: &Palette, title: &str) {
-    ui.add_space(16.);
-    ui.horizontal(|ui| {
-        ui.add_space(12.);
-        ui.label(text(title, 11., p.muted).strong());
-    });
-    ui.add_space(2.);
+/// Clickable collapsible section header in the left navigation sidebar.
+pub fn nav_section_toggle(ui: &mut Ui, p: &Palette, title: &str, open: bool) -> Response {
+    ui.add_space(10.);
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.), Sense::click_and_drag());
+    let hovered = response.hovered();
+    if hovered {
+        ui.painter().rect_filled(rect, 6, p.surface.gamma_multiply(0.6));
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        // Grip dots: the section can be dragged to another position.
+        for row in 0..3 {
+            for col in 0..2 {
+                ui.painter().circle_filled(
+                    pos2(rect.right() - 30. + col as f32 * 4., rect.center().y - 4. + row as f32 * 4.),
+                    1.2,
+                    p.muted,
+                );
+            }
+        }
+    }
+    let col = if hovered { p.text } else { p.muted };
+    ui.painter().text(
+        pos2(rect.left() + 8., rect.center().y),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::new(11., art::heading()),
+        col,
+    );
+    let chev_center = pos2(rect.right() - 12., rect.center().y);
+    let stroke = Stroke::new(1.4, col.gamma_multiply(0.8));
+    if open {
+        ui.painter().line_segment(
+            [chev_center + Vec2::new(-3.5, -1.5), chev_center + Vec2::new(0., 2.)],
+            stroke,
+        );
+        ui.painter().line_segment(
+            [chev_center + Vec2::new(0., 2.), chev_center + Vec2::new(3.5, -1.5)],
+            stroke,
+        );
+    } else {
+        ui.painter().line_segment(
+            [chev_center + Vec2::new(-1.5, -3.5), chev_center + Vec2::new(2., 0.)],
+            stroke,
+        );
+        ui.painter().line_segment(
+            [chev_center + Vec2::new(2., 0.), chev_center + Vec2::new(-1.5, 3.5)],
+            stroke,
+        );
+    }
+    response.on_hover_text(if open {
+        format!("Bereich „{title}“ zuklappen · ziehen oder Rechtsklick zum Verschieben")
+    } else {
+        format!("Bereich „{title}“ aufklappen · ziehen oder Rechtsklick zum Verschieben")
+    })
 }
 
 /// 716802 -> "716 802"
@@ -366,14 +466,23 @@ pub fn program_text(
     if value.is_empty() {
         return;
     }
+    let plain = collapse_whitespace(value);
     let mut job = egui::text::LayoutJob::simple(
-        collapse_whitespace(value),
+        plain.clone(),
         FontId::new(size, family),
         color,
         ui.available_width().max(1.),
     );
     job.wrap.max_rows = rows;
-    ui.label(job);
+    let elided = ui.painter().layout_job(job.clone()).elided;
+    let response = ui.add(egui::Label::new(job).show_tooltip_when_elided(false));
+    if elided {
+        let tooltip_color = ui.visuals().text_color();
+        response.on_hover_ui(|ui| {
+            ui.set_max_width(420.);
+            ui.label(text(&plain, 13., tooltip_color));
+        });
+    }
 }
 
 /// Percent-encode a search term for a web address.
@@ -465,6 +574,8 @@ pub enum CardAction {
     None,
     Open,
     Play,
+    Download,
+    Bookmark,
     Remove,
 }
 
@@ -494,7 +605,7 @@ fn hover_card(ui: &mut Ui, p: &Palette, film: &Film) {
     }
     program_text(ui, &short, 13., p.text, 12, FontFamily::Proportional);
     ui.label(text(
-        "Klicken für Details  ·  ▶ unten rechts spielt direkt ab",
+        "Klicken für Details  ·  ▶ Abspielen  ·  Download-Symbol speichert lokal",
         11.,
         p.muted,
     ));
@@ -545,13 +656,21 @@ pub fn card(
         0.15,
     );
     let close_center = card_close_center(rect, width);
+    let bookmark_center = close_center + Vec2::new(-28., 0.);
     let play_center = card_play_center(rect, width);
+    let download_center = play_center + Vec2::new(-34., 0.);
     let over_close = response
         .hover_pos()
         .is_some_and(|pos| pos.distance(close_center) < 14.);
+    let over_bookmark = response
+        .hover_pos()
+        .is_some_and(|pos| pos.distance(bookmark_center) < 14.);
+    let over_download = response
+        .hover_pos()
+        .is_some_and(|pos| pos.distance(download_center) < 15.);
     let over_play = response
         .hover_pos()
-        .is_some_and(|pos| pos.distance(play_center) < 20.);
+        .is_some_and(|pos| pos.distance(play_center) < 18.);
 
     if hover > 0. {
         painter.rect_filled(image, 0, Color32::from_black_alpha((190. * hover) as u8));
@@ -572,7 +691,7 @@ pub fn card(
                 Color32::from_white_alpha((170. * hover) as u8),
             ),
         );
-        job.wrap.max_width = width - 60.;
+        job.wrap.max_width = (width - 96.).max(20.);
         job.wrap.max_rows = 1;
         let galley = painter.layout_job(job);
         painter.galley(
@@ -603,6 +722,64 @@ pub fn card(
         if over_close {
             response.clone().on_hover_text(remove_hint);
         }
+        // Interactive bookmark (+ / ✓) button on EVERY card (Mediathek & Internet Archive).
+        if !saved {
+            painter.circle_filled(
+                bookmark_center,
+                if over_bookmark { 12. } else { 11. },
+                if over_bookmark {
+                    p.accent.gamma_multiply(hover)
+                } else {
+                    Color32::from_black_alpha(155).gamma_multiply(hover)
+                },
+            );
+            let plus = Stroke::new(
+                1.8,
+                if over_bookmark {
+                    p.on_accent.gamma_multiply(hover)
+                } else {
+                    Color32::WHITE.gamma_multiply(hover)
+                },
+            );
+            painter.line_segment(
+                [
+                    bookmark_center + Vec2::new(-4.2, 0.),
+                    bookmark_center + Vec2::new(4.2, 0.),
+                ],
+                plus,
+            );
+            painter.line_segment(
+                [
+                    bookmark_center + Vec2::new(0., -4.2),
+                    bookmark_center + Vec2::new(0., 4.2),
+                ],
+                plus,
+            );
+            if over_bookmark {
+                response.clone().on_hover_text("Merken");
+            }
+        }
+        painter.circle_filled(
+            download_center,
+            if over_download { 15. } else { 13.5 },
+            if over_download {
+                p.accent.gamma_multiply(hover)
+            } else {
+                Color32::from_black_alpha(185).gamma_multiply(hover)
+            },
+        );
+        Glyph::Download.paint(
+            &painter,
+            download_center,
+            if over_download {
+                p.on_accent.gamma_multiply(hover)
+            } else {
+                Color32::WHITE.gamma_multiply(hover)
+            },
+        );
+        if over_download {
+            response.clone().on_hover_text("Herunterladen");
+        }
         painter.circle_filled(
             play_center,
             if over_play { 16. } else { 14. },
@@ -617,18 +794,32 @@ pub fn card(
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
     }
-    if preview.is_some() || hover > 0. {
-        art::channel_badge(&painter, image.min + Vec2::new(8., 8.), &film.channel, 20.);
-    }
-    if saved || progress == Some(1.) {
-        let marker = image.right_bottom() - Vec2::splat(14.);
-        painter.circle_filled(marker, 10., p.image_base);
+    // Always paint the channel/category badge pill so cards with or without thumbnails look uniform.
+    art::channel_badge(&painter, image.min + Vec2::new(8., 8.), &film.channel, 20.);
+    if saved {
+        let idle_pos = image.right_top() + Vec2::new(-14., 14.);
+        let marker = pos2(
+            egui::lerp(idle_pos.x..=bookmark_center.x, hover),
+            egui::lerp(idle_pos.y..=bookmark_center.y, hover),
+        );
+        let radius = if over_bookmark && hover > 0.2 { 12. } else { 11. };
+        painter.circle_filled(marker, radius, p.accent);
+        Glyph::Check.paint(&painter, marker, p.on_accent);
+        if over_bookmark && hover > 0.2 {
+            response
+                .clone()
+                .on_hover_text("Gemerkt · von der Merkliste entfernen");
+        }
+    } else if progress == Some(1.) && hover < 0.8 {
+        let idle_pos = image.right_top() + Vec2::new(-14., 14.);
+        let alpha = 1. - hover;
+        painter.circle_filled(idle_pos, 10., p.image_base.gamma_multiply(alpha));
         painter.text(
-            marker,
+            idle_pos,
             Align2::CENTER_CENTER,
-            if saved { "+" } else { "✓" },
-            FontId::proportional(13.),
-            p.accent_dark,
+            "✓",
+            FontId::proportional(12.),
+            p.accent_dark.gamma_multiply(alpha),
         );
     }
     if let Some(fraction) = progress.filter(|&fraction| fraction < 1.) {
@@ -652,8 +843,8 @@ pub fn card(
     );
     title.wrap.max_rows = 2;
     let title_clip = Rect::from_min_max(
-        image.left_bottom() + Vec2::new(10., 7.),
-        rect.right_bottom() - Vec2::new(9., 20.),
+        image.left_bottom() + Vec2::new(10., 5.),
+        rect.right_bottom() - Vec2::new(9., 18.),
     );
     painter
         .with_clip_rect(title_clip)
@@ -699,7 +890,17 @@ pub fn card(
             result = CardAction::Remove;
         } else if response
             .interact_pointer_pos()
-            .is_some_and(|pos| pos.distance(play_center) < 20.)
+            .is_some_and(|pos| pos.distance(bookmark_center) < 14.)
+        {
+            result = CardAction::Bookmark;
+        } else if response
+            .interact_pointer_pos()
+            .is_some_and(|pos| pos.distance(download_center) < 15.)
+        {
+            result = CardAction::Download;
+        } else if response
+            .interact_pointer_pos()
+            .is_some_and(|pos| pos.distance(play_center) < 18.)
         {
             result = CardAction::Play;
         } else {
@@ -717,7 +918,7 @@ pub fn card(
         });
     }
 
-    // Context menu gives keyboard/mouse users an accessible way to play or hide without guessing hover coordinates.
+    // Context menu gives keyboard/mouse users an accessible way to play, bookmark, download or hide.
     response.context_menu(|ui| {
         if ui.button("Details öffnen").clicked() {
             result = CardAction::Open;
@@ -727,13 +928,30 @@ pub fn card(
             result = CardAction::Play;
             ui.close();
         }
+        if ui
+            .button(if saved {
+                "Von der Merkliste entfernen"
+            } else {
+                "Merken"
+            })
+            .clicked()
+        {
+            result = CardAction::Bookmark;
+            ui.close();
+        }
+        if ui.button("Herunterladen").clicked() {
+            result = CardAction::Download;
+            ui.close();
+        }
         if ui.button(remove_hint).clicked() {
             result = CardAction::Remove;
             ui.close();
         }
     });
 
-    if !film.description.is_empty() && !over_close {
+    if over_play && film.description.is_empty() {
+        response.on_hover_text("Direkt abspielen");
+    } else if !film.description.is_empty() && !over_close && !over_bookmark && !over_download {
         response.on_hover_ui(|ui| hover_card(ui, p, film));
     }
 

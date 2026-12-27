@@ -42,9 +42,11 @@ pub fn rounded_triangle(painter: &Painter, corners: [Pos2; 3], radius: f32, colo
 #[derive(Clone, Copy)]
 pub enum Glyph {
     Play,
+    Pause,
     Bookmark,
     Download,
     Eye,
+    EyeOff,
     Copy,
     External,
     Settings,
@@ -66,6 +68,8 @@ pub enum Glyph {
     Down,
     Folder,
     Chat,
+    Tv,
+    Globe,
 }
 
 impl Glyph {
@@ -95,6 +99,18 @@ impl Glyph {
                     color,
                 );
             }
+            Self::Pause => {
+                painter.rect_filled(
+                    Rect::from_min_size(point(-5.5, -6.5), Vec2::new(3.6, 13.)),
+                    1.2,
+                    color,
+                );
+                painter.rect_filled(
+                    Rect::from_min_size(point(1.9, -6.5), Vec2::new(3.6, 13.)),
+                    1.2,
+                    color,
+                );
+            }
             Self::Bookmark => line(&[
                 (-5., 7.),
                 (-5., -7.),
@@ -108,7 +124,7 @@ impl Glyph {
                 line(&[(-3.5, -1.5), (0., 2.), (3.5, -1.5)]);
                 line(&[(-7., 2.), (-7., 7.), (7., 7.), (7., 2.)]);
             }
-            Self::Eye => {
+            Self::Eye | Self::EyeOff => {
                 line(&[
                     (-8., 0.),
                     (-5., -3.),
@@ -123,6 +139,9 @@ impl Glyph {
                     (-8., 0.),
                 ]);
                 painter.circle_filled(center, 2.1, color);
+                if matches!(self, Self::EyeOff) {
+                    line(&[(-7., -7.), (7., 7.)]);
+                }
             }
             Self::Copy => {
                 rect(-2., -3., 9., 10.);
@@ -290,6 +309,17 @@ impl Glyph {
                         Stroke::new(2.8, color),
                     );
                 }
+            }
+            Self::Tv => {
+                rect(-8., -4., 16., 11.);
+                line(&[(-3.5, -7.5), (0., -4.), (3.5, -7.5)]);
+                line(&[(-4., 9.), (4., 9.)]);
+            }
+            Self::Globe => {
+                painter.circle_stroke(center, 7.5, stroke);
+                painter.line_segment([point(-7.5, 0.), point(7.5, 0.)], Stroke::new(1.4, color));
+                line(&[(0., -7.5), (-3., -3.5), (-3., 3.5), (0., 7.5)]);
+                line(&[(0., -7.5), (3., -3.5), (3., 3.5), (0., 7.5)]);
             }
         }
     }

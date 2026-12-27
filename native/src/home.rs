@@ -15,7 +15,7 @@ use crate::{
 use egui::{pos2, Align, Color32, FontId, Layout, Rect, ScrollArea, Sense, Ui, Vec2};
 use std::{
     collections::HashSet,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 /// Tabs of the start page: stored key, label and the list they show.
@@ -27,8 +27,9 @@ pub const TABS: [(&str, &str, Page); 4] = [
 ];
 
 const ROTATE_SECONDS: f64 = 8.;
+pub(crate) const CATALOG_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
 
-fn now_unix() -> i64 {
+pub(crate) fn now_unix() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
@@ -36,33 +37,75 @@ fn now_unix() -> i64 {
 
 /// Up to eight programmes worth featuring: a real description, at least a
 /// quarter of an hour long, no trailers, no future air dates, playable in the
-/// active region, and only one per series.
-pub fn pick_highlights(films: &[Film], active_country: Option<&str>) -> Vec<usize> {
+/// active region, not hidden, and only one per series. When `channels` is non-empty,
+/// picks highlights from those selected/preferred channels first.
+pub fn pick_highlights(
+    films: &[Film],
+    active_country: Option<&str>,
+    channels: &[String],
+    hidden: &HashSet<String>,
+) -> Vec<usize> {
     let now = now_unix();
-    let mut series = HashSet::new();
-    let mut out = Vec::new();
-    for (index, film) in films.iter().enumerate().take(6000) {
-        if out.len() >= 8 {
-            break;
+    let select = |filter_channels: bool| -> Vec<usize> {
+        let mut series = HashSet::new();
+        let mut out = Vec::new();
+        for (index, film) in films.iter().enumerate().take(6000) {
+            if out.len() >= 8 {
+                break;
+            }
+            if hidden.contains(&film.url) || !crate::catalog::is_mediathek(film) {
+                continue;
+            }
+            if filter_channels
+                && !channels
+                    .iter()
+                    .any(|c| film.channel.eq_ignore_ascii_case(c))
+            {
+                continue;
+            }
+            // Allow small clock skew (1 day) while excluding far-future schedule placeholders.
+            let future = film.timestamp > 0 && film.timestamp > now + 86_400;
+            let geo_blocked = active_country.is_some_and(|country| !film.available_in(country));
+            if film.description.chars().count() < 40
+                || film.seconds < 15 * 60
+                || film.trailer()
+                || future
+                || geo_blocked
+                || !series.insert((film.channel.as_ref(), film.topic.as_ref()))
+            {
+                continue;
+            }
+            out.push(index);
         }
-        // Allow small clock skew (1 day) while excluding far-future schedule placeholders.
-        let future = film.timestamp > 0 && film.timestamp > now + 86_400;
-        let geo_blocked = active_country.is_some_and(|country| !film.available_in(country));
-        if film.description.chars().count() < 40
-            || film.seconds < 15 * 60
-            || film.trailer()
-            || future
-            || geo_blocked
-            || !series.insert((film.channel.as_ref(), film.topic.as_ref()))
-        {
-            continue;
+        out
+    };
+
+    let mut out = if !channels.is_empty() {
+        let filtered = select(true);
+        if filtered.is_empty() {
+            select(false)
+        } else {
+            filtered
         }
-        out.push(index);
-    }
+    } else {
+        select(false)
+    };
+
     if out.is_empty() && !films.is_empty() {
-        if let Some(playable) =
-            active_country.and_then(|country| films.iter().position(|f| f.available_in(country)))
-        {
+        if let Some(playable) = active_country.and_then(|country| {
+            films.iter().position(|f| {
+                !hidden.contains(&f.url)
+                    && f.available_in(country)
+                    && (channels.is_empty()
+                        || channels.iter().any(|c| f.channel.eq_ignore_ascii_case(c)))
+            })
+        }) {
+            out.push(playable);
+        } else if let Some(playable) = active_country.and_then(|country| {
+            films
+                .iter()
+                .position(|f| !hidden.contains(&f.url) && f.available_in(country))
+        }) {
             out.push(playable);
         } else {
             out.push(0);
@@ -117,7 +160,7 @@ impl App {
         self.save();
     }
 
-    fn fold_chevron(ui: &mut Ui, p: &Palette, open: bool, title: &str) -> egui::Response {
+    pub fn fold_chevron(ui: &mut Ui, p: &Palette, open: bool, title: &str) -> egui::Response {
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.), Sense::click());
         if response.hovered() {
             ui.painter().circle_filled(rect.center(), 15., p.surface);
@@ -133,7 +176,7 @@ impl App {
         })
     }
 
-    fn fold_header(&mut self, ui: &mut Ui, p: &Palette, key: &str, title: &str) -> bool {
+    pub fn fold_header(&mut self, ui: &mut Ui, p: &Palette, key: &str, title: &str) -> bool {
         let open = !self.folded(key);
         let clicked = ui
             .horizontal(|ui| {
@@ -158,6 +201,22 @@ impl App {
         !self.folded(key)
     }
 
+    pub(crate) fn refresh_discovery(&mut self, ctx: &egui::Context) {
+        let now = now_unix();
+        // An episode can become current while the same catalog is still open.
+        ctx.request_repaint_after(Duration::from_secs(60 - (now as u64 % 60)));
+        if now / 60 != self.fresh_minute {
+            self.fresh_minute = now / 60;
+            self.modified = true;
+        }
+        if !self.busy && self.profile.catalog_path.is_empty()
+            && self.catalog_due.is_some_and(|due| SystemTime::now() >= due)
+            && ctx.input(|i| i.focused)
+        {
+            self.load_catalog(ctx, None);
+        }
+    }
+
     pub fn discover(&mut self, ui: &mut Ui, p: &Palette) {
         ScrollArea::vertical()
             .id_salt("home")
@@ -170,7 +229,7 @@ impl App {
                     }
                     ui.add_space(20.);
                 }
-                if !self.unfinished.is_empty() {
+                if self.unfinished.iter().any(crate::catalog::is_mediathek) {
                     if self.fold_header(ui, p, "continue", "Weiterschauen") {
                         ui.add_space(4.);
                         self.continue_watching(ui, p);
@@ -210,7 +269,8 @@ impl App {
         let painter = ui.painter();
         let step = 16.;
         let mut x = rect.right() - 28. - (count as f32 - 1.) * step - 10.;
-        let y = rect.bottom() - 22.;
+        // At minimum width the bookmark occupies the same column as the dots.
+        let y = rect.bottom() - if rect.width() < 560. { 10. } else { 22. };
         let mut jump = None;
         for dot in 0..count {
             let active = dot == index;
@@ -235,6 +295,9 @@ impl App {
                 egui::Id::unique(("hero_dot", dot)),
                 Sense::click(),
             );
+            if hit.hovered() {
+                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
             if hit
                 .on_hover_text(format!("Highlight {} von {count}", dot + 1))
                 .clicked()
@@ -454,6 +517,8 @@ impl App {
         let mut open_row = None;
         let mut play_row = None;
         let mut hide_row = None;
+        let mut download_film = None;
+        let mut bookmark_film = None;
         for row in 0..shown.div_ceil(columns) {
             ui.horizontal(|ui| {
                 for offset in 0..columns {
@@ -479,11 +544,17 @@ impl App {
                             preview,
                             saved,
                             progress,
-                            "Aus der Übersicht ausblenden",
+                            if page == Page::Saved {
+                                "Von der Merkliste entfernen"
+                            } else {
+                                "Aus der Übersicht ausblenden"
+                            },
                             force_hover,
                         ) {
                             CardAction::Remove => hide_row = Some(index),
                             CardAction::Play => play_row = Some(index),
+                            CardAction::Download => download_film = Some(film.clone()),
+                            CardAction::Bookmark => bookmark_film = Some(film.clone()),
                             CardAction::Open => open_row = Some(index),
                             CardAction::None => {}
                         }
@@ -510,6 +581,12 @@ impl App {
                     page
                 });
             }
+        }
+        if let Some(film) = bookmark_film {
+            self.bookmark(&film);
+        }
+        if let Some(film) = download_film {
+            self.download(&ctx, &film);
         }
         self.apply_row_action(hide_row, play_row, open_row);
     }

@@ -1,6 +1,5 @@
 use egui::{
-    pos2, Align2, Color32, Context, FontData, FontDefinitions, FontFamily, FontId, Mesh, Painter,
-    Rect,
+    pos2, Color32, Context, FontData, FontDefinitions, FontFamily, FontId, Mesh, Painter, Rect,
 };
 use std::sync::Arc;
 
@@ -116,24 +115,48 @@ pub fn channel_background(painter: &Painter, rect: Rect, channel: &str) {
 
 pub fn channel_cover(painter: &Painter, rect: Rect, channel: &str, topic: &str) {
     channel_background(painter, rect, channel);
+    // YouTube titles: the YouTube channel name is the useful headline, the platform the small line.
+    let (channel, topic) = if channel == "YouTube" && !topic.is_empty() {
+        (topic, channel)
+    } else {
+        (channel, topic)
+    };
     let painter = painter.with_clip_rect(rect);
-    painter.text(
-        rect.left_center() + egui::vec2(12., -8.),
-        Align2::LEFT_CENTER,
-        channel,
-        FontId::new(26., heading()),
+    let max_w = (rect.width() - 24.).max(20.);
+    // Step down font size for longer collection/channel names so text never clips mid-letter.
+    let mut chosen_size = 24.;
+    for size in [24., 19., 16., 14.] {
+        chosen_size = size;
+        let measured = painter
+            .layout_no_wrap(channel.to_owned(), FontId::new(size, heading()), rgb(0xf3f5f4))
+            .size()
+            .x;
+        if measured <= max_w {
+            break;
+        }
+    }
+    let mut title_job = egui::text::LayoutJob::simple_singleline(
+        channel.to_owned(),
+        FontId::new(chosen_size, heading()),
         rgb(0xf3f5f4),
     );
-    let mut topic = egui::text::LayoutJob::simple(
+    title_job.wrap = egui::text::TextWrapping::truncate_at_width(max_w);
+    let title_galley = painter.layout_job(title_job);
+    let title_y = (rect.center().y - title_galley.size().y / 2. + 4.).max(rect.top() + 32.);
+    painter.galley(
+        pos2(rect.left() + 12., title_y),
+        title_galley.clone(),
+        rgb(0xf3f5f4),
+    );
+    let mut topic_job = egui::text::LayoutJob::simple_singleline(
         topic.to_owned(),
         FontId::proportional(12.),
         rgb(0xd9e6e5),
-        (rect.width() - 24.).max(12.),
     );
-    topic.wrap.max_rows = 1;
+    topic_job.wrap = egui::text::TextWrapping::truncate_at_width(max_w);
     painter.galley(
-        rect.left_center() + egui::vec2(12., 9.),
-        painter.layout_job(topic),
+        pos2(rect.left() + 12., title_y + title_galley.size().y + 3.),
+        painter.layout_job(topic_job),
         rgb(0xd9e6e5),
     );
 }

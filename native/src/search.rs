@@ -201,6 +201,7 @@ impl App {
     }
 
     fn remove_token(&mut self, token: Token) {
+        let is_channel = matches!(token, Token::Channel(_));
         let f = &mut self.filter;
         match token {
             Token::Channel(name) => f.channels.retain(|c| c != &name),
@@ -213,12 +214,18 @@ impl App {
             Token::Dedup => f.dedup = true,
             Token::Regex => f.regex = false,
         }
+        if is_channel {
+            self.refresh_highlights();
+        }
         self.modified = true;
         self.save();
     }
 
     fn channel_active(&self, channel: &str) -> bool {
-        self.filter.channels.iter().any(|c| c == channel)
+        self.filter
+            .channels
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(channel))
     }
 
     fn toggle_channel(&mut self, channel: &str) {
@@ -335,9 +342,18 @@ impl App {
     pub fn toolbar(&mut self, ui: &mut Ui, p: &Palette) {
         let ctx = ui.ctx().clone();
         let search_id = Id::unique(SEARCH_ID);
-        let shortcut = ctx.input(|i| i.modifiers.command && i.key_pressed(Key::F))
-            || (!ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(Key::Slash)));
-        if shortcut {
+        let cmd_f = ctx.input(|i| i.modifiers.command && i.key_pressed(Key::F));
+        let slash = !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| {
+                if i.consume_key(Modifiers::NONE, Key::Slash) {
+                    i.events
+                        .retain(|e| !matches!(e, egui::Event::Text(t) if t == "/"));
+                    true
+                } else {
+                    false
+                }
+            });
+        if cmd_f || slash {
             ctx.memory_mut(|m| m.request_focus(search_id));
         }
         let focused = ctx.memory(|m| m.has_focus(search_id));
@@ -493,6 +509,7 @@ impl App {
                                 if response.hovered() {
                                     ui.painter()
                                         .circle_filled(rect.center(), 13., p.surface_hover);
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                 }
                                 Glyph::Close.paint(ui.painter(), rect.center(), p.muted);
                                 if response.on_hover_text("Suche leeren").clicked() {
@@ -747,6 +764,9 @@ impl App {
                 p.accent,
             );
         }
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
         response
     }
 
@@ -813,6 +833,7 @@ impl App {
                 query,
                 ..Filter::default()
             };
+            self.refresh_highlights();
             self.modified = true;
             self.save();
         }
@@ -822,61 +843,55 @@ impl App {
         let mut ids = Vec::new();
         let mut sort_changed = false;
         let mut filter_changed = false;
-        ScrollArea::horizontal()
-            .id_salt("quick_row")
-            .auto_shrink([false, true])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(8., 8.);
-                    Frame::new()
-                        .fill(p.input_well)
-                        .stroke(Stroke::new(1., p.line))
-                        .corner_radius(19)
-                        .inner_margin(Margin::same(3))
-                        .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.x = 2.;
-                            for sort in [Sort::Recent, Sort::Title, Sort::Short, Sort::Personal] {
-                                let active = self.sort == sort;
-                                let response = ui.add(
-                                    Button::new(
-                                        text(
-                                            sort.label(),
-                                            13.,
-                                            if active { p.on_accent } else { p.muted },
-                                        )
-                                        .strong(),
-                                    )
-                                    .fill(if active { p.text } else { Color32::TRANSPARENT })
-                                    .stroke(Stroke::NONE)
-                                    .corner_radius(16)
-                                    .min_size(Vec2::new(0., 30.)),
-                                );
-                                focus_ring(ui, p, &response, 18);
-                                ids.push(response.id);
-                                if response.on_hover_text("Sortierung").clicked()
-                                    && self.sort != sort
-                                {
-                                    self.sort = sort;
-                                    sort_changed = true;
-                                }
-                            }
-                        });
-                    ui.add_space(4.);
-                    for quick in Quick::ROW.into_iter().chain(Quick::DURATIONS) {
-                        let response = chip(ui, p, quick.label(), quick.active(&self.filter));
-                        ids.push(response.id);
-                        if response.clicked() {
-                            quick.toggle(&mut self.filter);
-                            filter_changed = true;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8., 6.);
+            Frame::new()
+                .fill(p.input_well)
+                .stroke(Stroke::new(1., p.line))
+                .corner_radius(19)
+                .inner_margin(Margin::same(3))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.;
+                    for sort in [Sort::Recent, Sort::Title, Sort::Short, Sort::Personal] {
+                        let active = self.sort == sort;
+                        let response = ui.add(
+                            Button::new(
+                                text(
+                                    sort.label(),
+                                    13.,
+                                    if active { p.on_accent } else { p.muted },
+                                )
+                                .strong(),
+                            )
+                            .fill(if active { p.text } else { Color32::TRANSPARENT })
+                            .stroke(Stroke::NONE)
+                            .corner_radius(16)
+                            .min_size(Vec2::new(0., 30.)),
+                        );
+                        if response.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
-                        if response.has_focus() && response.gained_focus() {
-                            response.scroll_to_me(None);
+                        if response.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                focus_ring(ui, p, &response, 18);
+                        ids.push(response.id);
+                        if response.on_hover_text("Sortierung").clicked() && self.sort != sort {
+                            self.sort = sort;
+                            sort_changed = true;
                         }
                     }
-                    ui.add_space(4.);
                 });
-            });
+            ui.add_space(4.);
+            for quick in Quick::ROW.into_iter().chain(Quick::DURATIONS) {
+                let response = chip(ui, p, quick.label(), quick.active(&self.filter));
+                ids.push(response.id);
+                if response.clicked() {
+                    quick.toggle(&mut self.filter);
+                    filter_changed = true;
+                }
+            }
+        });
         if sort_changed {
             self.modified = true;
         }
@@ -901,7 +916,12 @@ impl App {
                     }
                     if action(ui, p, "Alles zurücksetzen", false).clicked() {
                         self.filter = Filter::default();
+                        let valid_favs = self.valid_favorite_channels();
+                        if !valid_favs.is_empty() && valid_favs.len() < self.channels.len() {
+                            self.filter.channels = valid_favs;
+                        }
                         self.sort = Sort::Recent;
+                        self.refresh_highlights();
                         filter_changed = true;
                     }
                 });
@@ -935,12 +955,30 @@ impl App {
                     let mut ids = Vec::new();
                     let mut toggle_channel = None;
                     let mut clear_channels = false;
+                    let mut apply_favorites = false;
+                    let valid_favs = self.valid_favorite_channels();
+                    let favs_active = !valid_favs.is_empty()
+                        && self.filter.channels.len() == valid_favs.len()
+                        && self.filter.channels.iter().all(|c| {
+                            valid_favs.iter().any(|fav| fav.eq_ignore_ascii_case(c))
+                        });
                     ui.horizontal_wrapped(|ui| {
                         let all = self.filter.channels.is_empty();
                         let response = chip(ui, p, "Alle Sender", all);
                         ids.push(response.id);
                         if response.clicked() && !all {
                             clear_channels = true;
+                        }
+                        if !valid_favs.is_empty() {
+                            let fav_resp = chip(ui, p, "★ Bevorzugte", favs_active);
+                            ids.push(fav_resp.id);
+                            if fav_resp
+                                .on_hover_text("Bevorzugte Sender aus den Einstellungen auswählen")
+                                .clicked()
+                                && !favs_active
+                            {
+                                apply_favorites = true;
+                            }
                         }
                         for channel in &self.channels {
                             let response = chip(ui, p, channel, self.channel_active(channel));
@@ -952,9 +990,15 @@ impl App {
                     });
                     if clear_channels {
                         self.filter.channels.clear();
+                        self.refresh_highlights();
+                        filter_changed = true;
+                    } else if apply_favorites {
+                        self.filter.channels = valid_favs;
+                        self.refresh_highlights();
                         filter_changed = true;
                     } else if let Some(ch) = toggle_channel {
                         self.toggle_channel(&ch);
+                        self.refresh_highlights();
                         filter_changed = true;
                     }
                     arrow_nav(ui, &ids);
@@ -1077,7 +1121,7 @@ impl App {
 
                     section(ui, p, "Diese Suche speichern");
                     ui.horizontal_wrapped(|ui| {
-                        ui.add(
+                        let edit = ui.add(
                             TextEdit::singleline(&mut self.preset_name)
                                 .id(Id::unique("preset_name"))
                                 .desired_width(220.)
@@ -1085,17 +1129,19 @@ impl App {
                                 .align(Align2::LEFT_CENTER)
                                 .hint_text("Name, z. B. Doku-Abend"),
                         );
+                        let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                        let can_save = !self.preset_name.trim().is_empty();
                         if ui
-                            .add_enabled_ui(!self.preset_name.trim().is_empty(), |ui| {
-                                action(ui, p, "Speichern", true)
-                            })
+                            .add_enabled_ui(can_save, |ui| action(ui, p, "Speichern", true))
                             .inner
                             .clicked()
+                            || (enter && can_save)
                         {
                             let name = std::mem::take(&mut self.preset_name).trim().to_owned();
                             let preset = self.filter.clone();
                             self.profile.presets.retain(|(n, _)| n != &name);
                             self.profile.presets.push((name, preset));
+                            self.status = format!("Suche „{}“ gespeichert", self.profile.presets.last().map_or("", |(n, _)| n.as_str()));
                             self.save();
                         }
                     });
@@ -1171,6 +1217,7 @@ fn token_chip(ui: &mut Ui, p: &Palette, label: &str) -> bool {
     if hovered {
         ui.painter()
             .circle_filled(close, 9., Color32::from_black_alpha(50));
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let s = Stroke::new(1.8, p.on_accent);
     ui.painter().line_segment(
@@ -1220,6 +1267,9 @@ fn tri_state(ui: &mut Ui, p: &Palette, name: &str, hide: &mut bool, only: &mut b
                     .corner_radius(16)
                     .min_size(Vec2::new(0., 28.)),
                 );
+                if response.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
                 focus_ring(ui, p, &response, 18);
                 ids.push(response.id);
                 if response.clicked() && (*hide, *only) != value {

@@ -20,6 +20,12 @@ pub struct ShotConfig {
     pub filters: bool,
     pub details: bool,
     pub scroll: bool,
+    pub tv_guide: bool,
+    pub zap: bool,
+    pub international: bool,
+    pub youtube: bool,
+    pub channels: bool,
+    pub saved: bool,
     pub hover_url: Option<String>,
 }
 
@@ -40,6 +46,12 @@ impl ShotConfig {
             filters: std::env::var_os("MYMEDIATHEK_SHOT_FILTERS").is_some(),
             details: std::env::var_os("MYMEDIATHEK_SHOT_DETAILS").is_some(),
             scroll: std::env::var_os("MYMEDIATHEK_SHOT_SCROLL").is_some(),
+            tv_guide: std::env::var_os("MYMEDIATHEK_SHOT_TV_GUIDE").is_some(),
+            zap: std::env::var_os("MYMEDIATHEK_SHOT_ZAP").is_some(),
+            international: std::env::var_os("MYMEDIATHEK_SHOT_INTERNATIONAL").is_some(),
+            youtube: std::env::var_os("MYMEDIATHEK_SHOT_YOUTUBE").is_some(),
+            channels: std::env::var_os("MYMEDIATHEK_SHOT_CHANNELS").is_some(),
+            saved: std::env::var_os("MYMEDIATHEK_SHOT_SAVED").is_some(),
             hover_url: std::env::var("MYMEDIATHEK_SHOT_HOVER").ok(),
         }
     }
