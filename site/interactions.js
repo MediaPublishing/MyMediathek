@@ -36,3 +36,10 @@ if (navigator.clipboard?.writeText) {
     });
   }
 }
+
+for (const link of document.querySelectorAll('a[href^="#"]')) {
+  const target = document.getElementById(link.getAttribute('href').slice(1));
+  if (target?.tagName === 'DETAILS') {
+    link.addEventListener('click', () => { target.open = true; });
+  }
+}

@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Durchsuche über 700.000 Mediathek-Sendungen und spiele sie direkt auf dem Mac ab. Kostenlos, Open Source und von Apple notarisiert.">
-  <title>MyMediathek – Über 700.000 Mediathek-Sendungen auf dem Mac</title>
+  <meta name="description" content="ARD, ZDF, ARTE, 3sat, SRF und ORF in einer Mac-App: Über 700.000 Sendungen durchsuchen und direkt abspielen. Kostenlos, Open Source, ohne Konto.">
+  <title>MyMediathek: Alle Mediatheken in einer Mac-App</title>
   <link rel="icon" href="/assets/favicon.ico" sizes="any">
   <link rel="icon" href="/assets/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css">
   <link rel="canonical" href="https://mymediathek.pages.dev/">
-  <meta property="og:title" content="MyMediathek für den Mac">
-  <meta property="og:description" content="Durchsuche über 700.000 Mediathek-Sendungen und spiele sie direkt auf dem Mac ab. Kostenlos, Open Source und von Apple notarisiert.">
+  <meta property="og:title" content="MyMediathek: Alle Mediatheken in einer Mac-App">
+  <meta property="og:description" content="Über 700.000 Sendungen von ARD, ZDF, ARTE, 3sat, SRF und ORF durchsuchen und direkt abspielen. Kostenlos, Open Source, ohne Konto.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mymediathek.pages.dev/">
   <meta property="og:image" content="https://mymediathek.pages.dev/assets/overview.webp">
-  <meta property="og:image:width" content="1241">
-  <meta property="og:image:height" content="852">
+  <meta property="og:image:width" content="1230">
+  <meta property="og:image:height" content="748">
   <meta property="og:image:alt" content="MyMediathek mit Im Fokus und der Sendungsübersicht">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="MyMediathek für den Mac">
-  <meta name="twitter:description" content="Durchsuche über 700.000 Mediathek-Sendungen und spiele sie direkt auf dem Mac ab. Kostenlos, Open Source und von Apple notarisiert.">
+  <meta name="twitter:title" content="MyMediathek: Alle Mediatheken in einer Mac-App">
+  <meta name="twitter:description" content="Über 700.000 Sendungen von ARD, ZDF, ARTE, 3sat, SRF und ORF durchsuchen und direkt abspielen. Kostenlos, Open Source, ohne Konto.">
   <meta name="twitter:image" content="https://mymediathek.pages.dev/assets/overview.webp">
   <meta name="twitter:image:alt" content="MyMediathek mit Im Fokus und der Sendungsübersicht">
   <script src="/interactions.js" defer></script>
@@ -29,71 +29,109 @@
   <a class="skip" href="#main">Zum Inhalt springen</a>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="#top"><img src="/assets/mymediathek.png" width="36" height="36" alt="">MyMediathek</a>
+      <a class="brand" href="#top"><img src="/assets/mymediathek.png" width="32" height="32" alt="">MyMediathek</a>
       <nav aria-label="Seitennavigation">
-        <a href="#funktionen">Funktionen</a><a href="#ki-suche">KI-Suche</a><a href="#faq">FAQ</a>
+        <a href="#funktionen">Funktionen</a><a href="#ai-suche">AI-Suche</a><a href="#grenzen">Grenzen</a><a href="#faq">FAQ</a>
       </nav>
       <div class="header-actions">
         <a class="button secondary compact" href="#mediathekview">Spenden</a>
-        <a class="button compact" href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.0/MyMediathek-0.2.0.dmg" target="_blank" rel="noopener noreferrer">Download</a>
+        <a class="button compact" href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.3.0/MyMediathek-0.3.0.dmg" target="_blank" rel="noopener noreferrer">Download</a>
       </div>
     </div>
   </header>
   <main id="main" class="wrap">
     <section id="top" class="hero" aria-labelledby="title">
-      <h1 id="title">Über 700.000 Mediathek-Sendungen. Eine schnelle Mac-App.</h1>
-      <p class="intro">Entdecke Sendungen von ARD, ZDF, ARTE, 3sat, SRF und ORF im Streaming-Look. Mit Sofortsuche, nativem Player und Import aus MediathekView.</p>
+      <p class="eyebrow">Kostenlose Mac-App</p>
+      <h1 id="title">Alle Mediatheken in einer Mac-App.</h1>
+      <p class="intro">Wer eine gute Doku sucht, klickt sich sonst durch ARD, ZDF, ARTE, 3sat, SRF und ORF. Sechs Websites, sechs Suchfelder. MyMediathek durchsucht über 700.000 Sendungen auf einmal und spielt sie direkt auf deinem Mac ab.</p>
       <div class="actions">
-        <a class="button" href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.0/MyMediathek-0.2.0.dmg" target="_blank" rel="noopener noreferrer">Direkt-Download für Mac <span>(v0.2.0 · DMG)</span></a>
+        <a class="button" href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.3.0/MyMediathek-0.3.0.dmg" target="_blank" rel="noopener noreferrer">Für Mac herunterladen <span>(v0.3.0 · 27,9 MB)</span></a>
         <a class="button secondary" href="https://github.com/MediaPublishing/MyMediathek" target="_blank" rel="noopener noreferrer">Quellcode auf GitHub</a>
       </div>
       <ul class="trust" aria-label="System und Sicherheit">
-        <li>Kostenlos</li><li>GPLv3 Open Source</li><li>Apple Silicon (macOS 11+)</li><li>Apple-notarisiert</li><li>100 % lokal ohne Konto</li>
+        <li>Kostenlos</li><li>Open Source (GPLv3)</li><li>Apple Silicon &amp; Intel, macOS 11+</li><li>Von Apple notarisiert</li><li>Kein Konto, kein Tracking</li>
       </ul>
       <figure class="overview">
         <a class="shot" href="/assets/overview.webp" data-shot="Gesamtübersicht" aria-label="Gesamtübersicht vergrößern">
-          <img src="/assets/overview.webp" width="1241" height="852" fetchpriority="high" alt="MyMediathek-Gesamtübersicht mit Mankells Wallander unter Im Fokus">
+          <img src="/assets/overview.webp" width="1230" height="748" fetchpriority="high" alt="MyMediathek-Gesamtübersicht mit Mankells Wallander unter Im Fokus">
           <span class="zoom" aria-hidden="true">+&nbsp; Vergrößern</span>
         </a>
       </figure>
     </section>
 
     <dl class="highlights" aria-label="MyMediathek auf einen Blick">
-      <div><dt>700.000+ Sendungen</dt><dd>ARD, ZDF, ARTE, 3sat, SRF, ORF und weitere Sender.</dd></div>
-      <div><dt>Nativer Mac-Player</dt><dd>AVKit mit Bild-in-Bild, 0,5×–3,0×, Untertiteln und Weiterschauen.</dd></div>
-      <div><dt>Import per Klick</dt><dd>Filter, Merkliste, Verlauf und Abos aus MediathekView übernehmen. Läuft ohne Java.</dd></div>
-      <div><dt>100 % lokal &amp; privat</dt><dd>Kein Konto, kein Tracking. Der MCP-Zugang läuft auf deinem Mac.</dd></div>
+      <div><dt>700.000+ Sendungen</dt><dd>ARD, ZDF, ARTE, 3sat, SRF, ORF und weitere Sender in einer Suche.</dd></div>
+      <div><dt>Läuft direkt auf dem Mac</dt><dd>Nativer Player mit Bild-in-Bild, 0,5× bis 3,0× und Untertiteln.</dd></div>
+      <div><dt>Umstieg in Minuten</dt><dd>Filter, Merkliste, Verlauf und Abos aus MediathekView übernehmen. Ohne Java.</dd></div>
+      <div><dt>Bleibt bei dir</dt><dd>Verlauf und Merkliste liegen nur auf deinem Mac. Kein Konto nötig.</dd></div>
     </dl>
+
+    <section class="origin" aria-labelledby="origin-title">
+      <p class="eyebrow">Wer die Arbeit macht</p>
+      <h2 id="origin-title">Die Filmliste kommt von MediathekView. Die App von uns.</h2>
+      <p>Seit 2008 sammelt das MediathekView-Team die Sendungen aller öffentlich-rechtlichen Mediatheken in einer Filmliste. Das ist die eigentliche Arbeit, und ohne sie gäbe es diese App nicht.</p>
+      <p>MyMediathek ist unsere Mac-Oberfläche für diese Liste: schneller, im Streaming-Look und ohne Java-Installation. Wer MediathekView schon nutzt, nimmt seine Einstellungen einfach mit. <a href="#mediathekview">So unterstützt du das Originalprojekt.</a></p>
+    </section>
+
     <section id="funktionen" class="features" aria-labelledby="features-title">
-      <h2 id="features-title">MyMediathek im Einsatz</h2>
+      <p class="eyebrow">Funktionen</p>
+      <h2 id="features-title">Was du damit machst</h2>
       <article class="feature">
-        <div><h3>Schneller zur passenden Sendung</h3><ul><li>Filtere nach Sender, Thema und Dauer.</li><li>Finde Beiträge mit HD, Untertiteln, Hörfassung oder Gebärdensprache.</li><li>Speichere Suchen, die du öfter nutzt.</li></ul></div>
-        <a class="shot" href="/assets/filters.webp" data-shot="Schneller zur passenden Sendung" aria-label="Schneller zur passenden Sendung vergrößern">
-          <img src="/assets/filters.webp" width="1681" height="738" loading="lazy" decoding="async" alt="Filteransicht für Sender, Dauer, Format und Barrierefreiheit">
+        <div><h3>Finden statt suchen</h3><ul><li>Tipp los, die Ergebnisse kommen während du schreibst.</li><li>Filtere nach Sender, Thema und Länge. Oder nur nach Beiträgen mit HD, Untertiteln, Hörfassung oder Gebärdensprache.</li><li>Suchen, die du öfter brauchst, speicherst du in der Seitenleiste.</li></ul></div>
+        <a class="shot" href="/assets/filters.webp" data-shot="Finden statt suchen" aria-label="Filteransicht vergrößern">
+          <img src="/assets/filters.webp" width="992" height="539" loading="lazy" decoding="async" alt="Filteransicht für Sender, Dauer, Format und Barrierefreiheit">
           <span class="zoom" aria-hidden="true">+&nbsp; Vergrößern</span>
         </a>
       </article>
       <article class="feature reverse">
-        <div><h3>Vom Fund direkt zum Film</h3><ul><li>Sieh Beschreibung, Laufzeit und verfügbare Formate auf einen Blick.</li><li>Spiele Sendungen ab, merke sie dir oder lade sie herunter.</li></ul></div>
-        <a class="shot" href="/assets/details.webp" data-shot="Vom Fund direkt zum Film" aria-label="Vom Fund direkt zum Film vergrößern">
-          <img src="/assets/details.webp" width="930" height="846" loading="lazy" decoding="async" alt="Detailansicht von Die Kanzlei – Weites Land mit Beschreibung und Wiedergabeaktionen">
+        <div><h3>Ein Klick bis zum Film</h3><ul><li>Beschreibung, Laufzeit und Formate siehst du sofort.</li><li>Abspielen, merken oder herunterladen. Weiterschauen merkt sich die App von allein.</li></ul></div>
+        <a class="shot" href="/assets/details.webp" data-shot="Ein Klick bis zum Film" aria-label="Detailansicht vergrößern">
+          <img src="/assets/details.webp" width="730" height="733" loading="lazy" decoding="async" alt="Detailansicht von Die Kanzlei – Weites Land mit Beschreibung und Wiedergabeaktionen">
           <span class="zoom" aria-hidden="true">+&nbsp; Vergrößern</span>
         </a>
       </article>
       <article class="feature">
-        <div><h3>Übernimm deine Mediathek</h3><ul><li>Importiere Filter, Merkliste, Verlauf und Abos aus MediathekView.</li><li>Lege Lieblingssender, Akzentfarbe und Wiedergabequalität fest.</li></ul></div>
-        <a class="shot" href="/assets/settings.webp" data-shot="Übernimm deine Mediathek" aria-label="Übernimm deine Mediathek vergrößern">
-          <img src="/assets/settings.webp" width="996" height="1022" loading="lazy" decoding="async" alt="Einstellungen für MediathekView-Import, Wiedergabe und bevorzugte Sender">
+        <div><h3>Deine alte Mediathek kommt mit</h3><ul><li>Importiere Filter, Merkliste, Verlauf und Abos aus MediathekView.</li><li>Lege Lieblingssender, Akzentfarbe und Wiedergabequalität fest.</li></ul></div>
+        <a class="shot" href="/assets/settings.webp" data-shot="Deine alte Mediathek kommt mit" aria-label="Einstellungen vergrößern">
+          <img src="/assets/settings.webp" width="997" height="731" loading="lazy" decoding="async" alt="Einstellungen für MediathekView-Import, Wiedergabe und bevorzugte Sender">
           <span class="zoom" aria-hidden="true">+&nbsp; Vergrößern</span>
         </a>
       </article>
-      <article class="feature reverse" id="ki-suche">
-        <div><h3>Frag deinen AI-Assistenten</h3><ul><li>Verbinde Claude Desktop, OpenAI Codex oder Gemini CLI per Klick.</li><li>Über MCP kann der Assistent lokal in der Filmliste suchen und deine Merkliste lesen. Der Zugriff ist rein lesend.</li></ul></div>
-        <a class="shot" href="/assets/mcp.webp" data-shot="Frag deinen AI-Assistenten" aria-label="Frag deinen AI-Assistenten vergrößern">
-          <img src="/assets/mcp.webp" width="991" height="395" loading="lazy" decoding="async" alt="Lokale MCP-Einrichtung für Claude Desktop, OpenAI Codex und Gemini CLI">
+    </section>
+
+    <section id="ai-suche" class="ai" aria-labelledby="ai-title">
+      <div class="ai-intro">
+        <p class="eyebrow">AI-Suche über MCP</p>
+        <h2 id="ai-title">Frag Claude nach Sendungen aus der Mediathek</h2>
+        <p>Mit einem Klick in den Einstellungen verbindest du Claude Desktop, OpenAI Codex oder Gemini CLI mit deiner Filmliste. Dann suchst du nicht mehr mit Stichworten, sondern stellst einfach eine Frage.</p>
+        <p>Die Verbindung läuft lokal auf deinem Mac und kann nur lesen. Dein Assistent kann suchen und deine Merkliste ansehen, aber nichts löschen, abspielen oder herunterladen.</p>
+        <a class="shot" href="/assets/mcp.webp" data-shot="AI-Assistenten verbinden" aria-label="MCP-Einrichtung vergrößern">
+          <img src="/assets/mcp.webp" width="986" height="331" loading="lazy" decoding="async" alt="Lokale MCP-Einrichtung für Claude Desktop, OpenAI Codex und Gemini CLI">
           <span class="zoom" aria-hidden="true">+&nbsp; Vergrößern</span>
         </a>
-      </article>
+      </div>
+      <div class="prompts">
+        <h3>Fragen, die funktionieren</h3>
+        <ul>
+          <li>„Such mir Dokus über Ozeane beim ZDF, mit Untertiteln und kürzer als 45 Minuten.“</li>
+          <li>„Welche Reihen hat ARTE gerade mit den meisten Folgen?“</li>
+          <li>„Was liegt auf meiner Merkliste, und was davon schaffe ich in einer Stunde?“</li>
+          <li>„Ich habe zuletzt ein paar Krimis geschaut. Such mir etwas Ähnliches in HD.“</li>
+        </ul>
+        <p class="note">Wie gut die Antwort ist, hängt auch von deinem Assistenten ab. Die App liefert ihm Titel, Sender, Dauer, Beschreibung und Links.</p>
+      </div>
+    </section>
+
+    <section id="grenzen" class="limits" aria-labelledby="limits-title">
+      <p class="eyebrow">Ganz ehrlich</p>
+      <h2 id="limits-title">Was MyMediathek nicht kann</h2>
+      <ul>
+        <li><h3>Nur für macOS.</h3><p>Das Universal-DMG läuft auf Apple-Silicon- und Intel-Macs ab macOS 11. Für Windows oder Linux gibt es keinen fertigen Download. <a href="#bauen">Selbst bauen geht aber.</a></p></li>
+        <li><h3>Nur, was in den Mediatheken liegt.</h3><p>Die App zeigt, was die Sender gerade anbieten. Nimmt ein Sender eine Sendung offline, ist sie auch hier weg.</p></li>
+        <li><h3>Kein TV-Programm.</h3><p>Die App durchsucht, was schon in den Mediatheken abrufbar ist. Was heute Abend im Fernsehen läuft, steht dort meist erst nach der Ausstrahlung. Ausnahmen sind einzelne Vorab-Veröffentlichungen und die Livestreams der Sender.</p></li>
+        <li><h3>Geoblocking bleibt Geoblocking.</h3><p>Sendungen, die an deinem Standort gesperrt sind, blendet die App aus, statt dich ins Leere laufen zu lassen.</p></li>
+        <li><h3>Neu in Version 0.3.0</h3><p>„Frisch“ zeigt passende Sendungen nach ihrem Sendetermin. Der Player merkt sich dein Tempo und spielt im Schwebefenster die nächste Folge ab.</p></li>
+      </ul>
     </section>
 
     <section id="download" class="download" aria-labelledby="download-title">
@@ -101,16 +139,16 @@
       <ol class="steps">
         <li>DMG laden und öffnen.</li>
         <li>MyMediathek in „Programme“ ziehen.</li>
-        <li>App starten und bei Bedarf MediathekView importieren.</li>
+        <li>App starten. Wenn du MediathekView nutzt: in den Einstellungen importieren.</li>
       </ol>
       <div class="actions">
-        <a class="button" href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.0/MyMediathek-0.2.0.dmg" target="_blank" rel="noopener noreferrer">MyMediathek 0.2.0 herunterladen (.dmg)</a>
-        <a class="button secondary" href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.2.0" target="_blank" rel="noopener noreferrer">GitHub-Release</a>
+        <a class="button" href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.3.0/MyMediathek-0.3.0.dmg" target="_blank" rel="noopener noreferrer">MyMediathek 0.3.0 herunterladen (.dmg)</a>
+        <a class="button secondary" href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.3.0" target="_blank" rel="noopener noreferrer">Release-Hinweise</a>
       </div>
-      <p class="release-meta">12,9 MB · Apple Silicon · macOS 11+<br>Mit Apple Developer ID signiert, von Apple notarisiert, mit Gatekeeper geprüft und mit automatischer Update-Prüfung.</p>
+      <p class="release-meta">27,9 MB · Apple Silicon &amp; Intel · macOS 11+<br>Mit Apple Developer ID signiert und von Apple notarisiert. Updates findet die App selbst und installiert sie auf Wunsch per Klick.</p>
       <details class="checksum">
         <summary>SHA-256-Prüfsumme anzeigen</summary>
-        <code id="sha256">5eb43658c9b07ad78d0e0473c23ea8bc2cdc70d94778d8d8797901cf1e3f5623</code>
+        <code id="sha256">d1dac1e0b442ef54a6110675c72ea397e78f92495fa844a915efeb610b182515</code>
         <button type="button" class="button secondary compact" data-copy="sha256" data-copy-status="copy-status" hidden>Prüfsumme kopieren</button>
         <span class="copy-message" role="status" id="copy-status"></span>
       </details>
@@ -118,14 +156,18 @@
 
     <section id="faq" class="faq" aria-labelledby="faq-title">
       <h2 id="faq-title">Häufige Fragen</h2>
-      <details><summary>Funktioniert MyMediathek auf Apple Silicon und Intel?</summary><p>Das angebotene DMG ist für Macs mit Apple Silicon ab macOS 11 gebaut. Einen fertigen Intel-Download gibt es für diese Version nicht.</p></details>
-      <details>
-        <summary>Wie kann ich MyMediathek für Intel-Macs, Windows oder Linux bauen?</summary>
-        <p>Öffne <a href="https://getartcraft.com/apps/craft-anything" target="_blank" rel="noopener noreferrer">Craft Anything</a> und gib deinem Coding-Agenten den Prompt unten. Er startet mit dem öffentlichen Quellcode. Ersetze die Zielplattform im Prompt durch dein Betriebssystem und deine Prozessorarchitektur.</p>
+      <details><summary>Wo sehe ich, was sich nach einem Update geändert hat?</summary><p>Beim ersten Start nach dem Update findest du „Was ist neu?“ unten in der Seitenleiste. Unter „Einstellungen“ kannst du den Versionsverlauf jederzeit öffnen, auch offline.</p></details>
+      <details><summary>Was kostet die App?</summary><p>Nichts. MyMediathek ist kostenlos, ohne Abo und ohne Werbung. Der <a href="https://github.com/MediaPublishing/MyMediathek" target="_blank" rel="noopener noreferrer">Quellcode</a> steht unter GPLv3 offen auf GitHub.</p></details>
+      <details><summary>Werden meine Daten oder mein Verlauf irgendwohin geschickt?</summary><p>Nein. Verlauf, Merkliste und Einstellungen bleiben auf deinem Mac. Es gibt kein Konto und kein Tracking. Die App verbindet sich nur mit MediathekView, um die Filmliste zu laden, und mit den Sendern, um Videos abzuspielen. Wenn du freiwillig Feedback schickst, zeigt dir die App vorher genau, was übertragen wird.</p></details>
+      <details><summary>Kann ich meine MediathekView-Einstellungen übernehmen?</summary><p>Ja. Wähle in den Einstellungen den Ordner deiner MediathekView-Installation. Filter, Merkliste, Verlauf und Abos kommen mit.</p></details>
+      <details><summary>Läuft MyMediathek auf Intel-Macs?</summary><p>Ja. Seit Version 0.2.2 ist das DMG eine Universal-App und läuft direkt auf Apple-Silicon- (M1–M4) und Intel-Macs ab macOS 11.</p></details>
+      <details id="bauen">
+        <summary>Wie baue ich MyMediathek für Windows oder Linux?</summary>
+        <p>Mit einem Coding-Agenten, zum Beispiel in <a href="https://getartcraft.com/apps/craft-anything" target="_blank" rel="noopener noreferrer">Craft Anything</a>. Gib ihm den Prompt unten und ersetze die Zielplattform durch dein System. Rechne damit, dass der Player angepasst werden muss: Der nutzt AVKit, und das gibt es nur auf dem Mac.</p>
         <pre class="agent-prompt" id="port-prompt">Nutze Craft Anything und das öffentliche MyMediathek-Repository:
 https://github.com/MediaPublishing/MyMediathek
 
-Baue eine lokal installierbare Version für [z. B. Intel-Mac, Windows 11 x64 oder Linux x64].
+Baue eine lokal installierbare Version für [z. B. Windows 11 x64 oder Linux x64].
 
 Lies zuerst die Build-Anleitung und prüfe, welche Funktionen macOS voraussetzen, etwa den AVKit-Player. Verwende nach Möglichkeit den vorhandenen Code, passe plattformspezifische Teile bei Bedarf an und erhalte die GPLv3-Lizenz.
 
@@ -133,24 +175,24 @@ Baue die App für mein Zielsystem. Prüfe dort, wenn möglich, App-Start, Filmli
         <button type="button" class="button secondary compact" data-copy="port-prompt" data-copy-status="port-copy-status" hidden>Prompt kopieren</button>
         <span class="copy-message" role="status" id="port-copy-status"></span>
       </details>
-      <details><summary>Was kostet die App und ist sie Open Source?</summary><p>MyMediathek ist kostenlos. Der <a href="https://github.com/MediaPublishing/MyMediathek" target="_blank" rel="noopener noreferrer">Quellcode</a> ist unter GPLv3 verfügbar.</p></details>
-      <details><summary>Kann ich meine bestehenden MediathekView-Einstellungen übernehmen?</summary><p>Ja. Wähle in den Einstellungen den Ordner deiner MediathekView-Installation. Du kannst Filter, Merkliste, Verlauf und Abos importieren.</p></details>
-      <details><summary>Werden Daten oder mein Verlauf an Server gesendet?</summary><p>Verlauf, Merkliste und Einstellungen bleiben auf deinem Mac. MyMediathek braucht kein Konto und nutzt kein Tracking. Für die Filmliste und Streams verbindet sich die App mit MediathekView beziehungsweise den Anbietern. Wenn du freiwillig Feedback sendest, zeigt dir die App vorab, was übermittelt wird.</p></details>
-      <details><summary>Wie funktioniert die lokale KI-Suche (MCP)?</summary><p>In den Einstellungen verbindest du Claude Desktop, OpenAI Codex oder Gemini CLI. Die Schnittstelle läuft auf deinem Mac und erlaubt deinem Assistenten, Sendungen zu suchen und die Merkliste zu lesen. Wie dein Assistent die Ergebnisse verarbeitet, hängt von dessen Einstellungen ab.</p></details>
-      <details>
-        <summary>Wer hat die Grundlage für MyMediathek geschaffen?</summary>
-        <p><a href="https://mediathekview.de/changelog/page/8/" target="_blank" rel="noopener noreferrer">MediathekView gibt es seit 2008</a>. Das Projekt hat die Grundlage geschaffen, auf der MyMediathek aufbaut. Die Filmliste, in der du hier suchst, verdanken wir dem MediathekView-Team. Danke an alle, die das Projekt aufgebaut haben und bis heute weiterführen. <a href="#mediathekview">So unterstützt du MediathekView.</a></p>
-      </details>
+      <details><summary>Welche AI-Assistenten kann ich verbinden?</summary><p>Claude Desktop, OpenAI Codex und Gemini CLI richtest du per Klick in den Einstellungen ein. Die Schnittstelle (MCP) läuft auf deinem Mac und kann nur lesen: Sendungen suchen, Sender und Reihen auflisten, Merkliste und Verlauf ansehen. Was dein Assistent mit den Ergebnissen macht, hängt von dessen eigenen Einstellungen ab.</p></details>
+      <details><summary>Woher kommen die Sendungen in MyMediathek?</summary><p>MyMediathek ist ein eigenständiges Open-Source-Projekt unter GPLv3. Die Filmliste stammt von <a href="https://mediathekview.de/" target="_blank" rel="noopener noreferrer">MediathekView</a>. Seit 2008 schafft das Projekt die Grundlage dafür, Sendungen aus vielen Mediatheken an einem Ort zu finden. Danke an alle, die MediathekView aufgebaut haben und bis heute weiterführen.</p></details>
     </section>
+
     <section id="mediathekview" class="credit" aria-labelledby="credit-title">
       <h2 id="credit-title">Danke, MediathekView!</h2>
-      <p>MyMediathek nutzt die Filmliste von <a href="https://mediathekview.de/" target="_blank" rel="noopener noreferrer">MediathekView</a>. Das MediathekView-Team leistet die zentrale Arbeit hinter dieser Filmliste. Ihm verdanken wir, dass wir Sendungen aus so vielen Mediatheken an einem Ort finden können. Deine Spende geht direkt an das Originalprojekt MediathekView.</p>
-      <a class="button secondary" href="https://mediathekview.de/spenden/" target="_blank" rel="noopener noreferrer">MediathekView mit einer Spende unterstützen</a>
+      <p>Ohne die Filmliste von <a href="https://mediathekview.de/" target="_blank" rel="noopener noreferrer">MediathekView</a> gäbe es diese App nicht. Das Team pflegt sie seit 2008. Wenn dir MyMediathek etwas bringt, spende bitte dort. Das Geld geht direkt an das Originalprojekt, nicht an uns.</p>
+      <a class="button secondary" href="https://mediathekview.de/spenden/" target="_blank" rel="noopener noreferrer">MediathekView unterstützen</a>
     </section>
   </main>
-  <footer class="wrap footer">
-    <p>MyMediathek ist ein eigenständiges Open-Source-Projekt unter GPLv3 ohne Verbindung zu MediathekView oder den Sendern.</p>
-    <div><a href="https://learn.ainauten.com/impressum/" target="_blank" rel="noopener noreferrer">Impressum</a> <a href="https://learn.ainauten.com/privacy/" target="_blank" rel="noopener noreferrer">Datenschutz</a></div>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div>
+        <p>MyMediathek ist ein eigenständiges Open-Source-Projekt unter GPLv3.</p>
+        <p>Feedback kannst du direkt aus der App senden.</p>
+      </div>
+      <nav aria-label="Rechtliches"><a href="https://learn.ainauten.com/impressum/" target="_blank" rel="noopener noreferrer">Impressum</a> <a href="https://learn.ainauten.com/privacy/" target="_blank" rel="noopener noreferrer">Datenschutz</a></nav>
+    </div>
   </footer>
 
   <dialog id="lightbox" aria-labelledby="lightbox-title">
