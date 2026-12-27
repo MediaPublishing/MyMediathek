@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.2/MyMediathek-0.2.2.dmg"><strong>⬇ Mac-Download (v0.2.2 · Universal: Apple Silicon &amp; Intel · Notarized DMG)</strong></a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.3.0/MyMediathek-0.3.0.dmg"><strong>⬇ Mac-Download (v0.3.0 · Universal: Apple Silicon &amp; Intel · Notarized DMG)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.2.2">Release-Hinweise &amp; SHA-256</a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.3.0">Release-Hinweise &amp; SHA-256</a>
   &nbsp;·&nbsp;
   <a href="#funktionen-im-überblick">Screenshots</a>
   &nbsp;·&nbsp;
@@ -27,12 +27,19 @@
 
 ## Download & Installation (macOS)
 
-1. Lade [**MyMediathek-0.2.2.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.2.2/MyMediathek-0.2.2.dmg) herunter (Universal für Apple Silicon & Intel, macOS 11 oder neuer).
+1. Lade [**MyMediathek-0.3.0.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.3.0/MyMediathek-0.3.0.dmg) herunter (Universal für Apple Silicon & Intel, macOS 11 oder neuer).
 2. Öffne das DMG und ziehe **MyMediathek.app** in den Ordner **Programme**.
 3. Starte MyMediathek — App und DMG sind mit Apple Developer ID signiert, von Apple notarisiert und mit Gatekeeper-Ticket gestapelt (keine Sicherheitswarnung). Künftige Releases prüft die App automatisch und installiert sie auf Wunsch direkt per Klick (inkl. SHA-256- und Apple-Notarisierungsprüfung).
 
-> **Prüfsumme (SHA-256):** `60b3d200246974815fb57290af7ec25948387b1b8b2e56c840bc9790f89f4510`  
-> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.2.2.dmg`
+> **Prüfsumme (SHA-256):** `d1dac1e0b442ef54a6110675c72ea397e78f92495fa844a915efeb610b182515`
+> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.3.0.dmg`
+
+## Neu in 0.3.0
+
+- „Frisch“ zeigt die neuesten passenden Sendungen, deren Sendetermin erreicht ist. In der aktiven Ansicht wird der Standardkatalog nach drei Stunden im Hintergrund aktualisiert. Eigene Katalogdateien bleiben unverändert.
+- Beim ersten Start nach dem Update erscheint „Was ist neu?“ in der Seitenleiste. Unter **Einstellungen → Versionsverlauf anzeigen** kannst du die Änderungen später offline nachlesen.
+- Autoplay wechselt auch bei minimiertem Hauptfenster zur nächsten Folge im Schwebefenster. Das zuletzt gewählte Tempo bleibt erhalten. In der Detailansicht blendet das Auge neben der Folgenzahl gesehene Sendungen aus.
+- Der TV-Guide, eigene Kanäle und weitere Quellen wie YouTube und das Internet Archive ergänzen die Mediatheken. YouTube benötigt ein lokal installiertes yt-dlp.
 
 ## Funktionen im Überblick
 
@@ -92,13 +99,13 @@ cargo test
 bash packaging/macos.sh
 ```
 
-Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.2.2.dmg` (mit `UNIVERSAL=1` für Apple Silicon und Intel in einer App).
+Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.3.0.dmg` (mit `UNIVERSAL=1` für Apple Silicon und Intel in einer App).
 
 Für signierte und notarisierte Releases:
 
 ```bash
 cd native
-NOTARY_PROFILE="<keychain-profil>" bash packaging/macos.sh
+UNIVERSAL=1 NOTARY_PROFILE="<keychain-profil>" bash packaging/macos.sh
 ```
 
 Weitere Optionen (z. B. Universal-Build für Apple Silicon + Intel, Windows/Linux-Hinweise) stehen in [native/packaging/README.md](native/packaging/README.md).

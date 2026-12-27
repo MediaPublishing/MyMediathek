@@ -191,6 +191,19 @@ impl Previews {
             }
             return self.demo.get(&index);
         }
+        if film.url.starts_with("demo-yt:") {
+            return None;
+        }
+        if let Some(id) = crate::youtube::video_id(&film.url) {
+            let thumb = crate::youtube::thumb_url(id);
+            let key = film.url.clone();
+            return self.get_image_url(ctx, &key, &thumb);
+        }
+        if let Some(id) = film.url.strip_prefix("ia:") {
+            let thumb = format!("https://archive.org/services/img/{id}");
+            let key = film.url.clone();
+            return self.get_image_url(ctx, &key, &thumb);
+        }
         if self.images.contains_key(&film.url) {
             return self.images.get(&film.url);
         }
@@ -224,11 +237,56 @@ impl Previews {
                 .map(|dir| cache_path(dir, &film.url)),
             ffmpeg: self.ffmpeg.clone(),
             website: film.website.clone(),
+            direct_image: None,
             videos,
             live: film.live(),
             seconds: film.seconds,
         };
 
+        self.enqueue(job);
+        None
+    }
+
+    /// Loads a direct remote thumbnail URL (e.g. from Internet Archive) through the same
+    /// SSRF-safe worker pool and persistent disk cache.
+    pub fn get_image_url(
+        &mut self,
+        ctx: &Context,
+        key: &str,
+        image_url: &str,
+    ) -> Option<&TextureHandle> {
+        if self.images.contains_key(key) {
+            return self.images.get(key);
+        }
+        if !net::is_web(image_url) {
+            return None;
+        }
+        if self
+            .failed
+            .get(key)
+            .is_some_and(|when| when.elapsed() < RETRY_AFTER)
+        {
+            return None;
+        }
+        if !self.pending.insert(key.to_owned()) {
+            return None;
+        }
+        let job = Job {
+            key: key.to_owned(),
+            ctx: ctx.clone(),
+            cache_file: self.cache_dir.as_ref().map(|dir| cache_path(dir, key)),
+            ffmpeg: None,
+            website: String::new(),
+            direct_image: Some(image_url.to_owned()),
+            videos: Vec::new(),
+            live: false,
+            seconds: 0,
+        };
+        self.enqueue(job);
+        None
+    }
+
+    fn enqueue(&mut self, job: Job) {
         let (lock, cvar) = &*self.queue;
         if let Ok(mut q) = lock.lock() {
             // Drop oldest off-screen queued jobs when scrolling rapidly.
@@ -240,7 +298,6 @@ impl Previews {
             q.jobs.push_back(job);
             cvar.notify_one();
         }
-        None
     }
 }
 
@@ -256,6 +313,7 @@ struct Job {
     cache_file: Option<PathBuf>,
     ffmpeg: Option<PathBuf>,
     website: String,
+    direct_image: Option<String>,
     videos: Vec<String>,
     live: bool,
     seconds: u32,
@@ -276,10 +334,14 @@ impl Job {
             }
         }
 
-        // 1. The broadcaster's own preview picture from the programme page.
-        let image = page_picture(&self.website)
-            .and_then(|url| self.picture(&url))
-            .or_else(|| self.video_frame())?;
+        // 1. Direct thumbnail URL (e.g. Internet Archive), or broadcaster's page picture / frame.
+        let image = if let Some(url) = &self.direct_image {
+            self.picture(url)?
+        } else {
+            page_picture(&self.website)
+                .and_then(|url| self.picture(&url))
+                .or_else(|| self.video_frame())?
+        };
 
         // Persist resized 512x288 JPEG to disk cache for instant reload across restarts.
         if let Some(path) = &self.cache_file {
@@ -322,6 +384,18 @@ impl Job {
         let bytes =
             net::fetch_public_bytes(url, 4_000_000, Duration::from_secs(8), "MyMediathek/0.1")
                 .ok()?;
+        // Skip archive.org's generic "notfound.png" temple placeholder so cards show the styled cover instead.
+        if bytes.len() == 2212 && url.contains("archive.org/") {
+            let digest = Sha256::digest(&bytes);
+            const ARCHIVE_NOTFOUND_SHA256: [u8; 32] = [
+                0xb5, 0xef, 0x1d, 0x4b, 0xff, 0x2d, 0x0f, 0x05, 0x7b, 0x6b, 0x82, 0x39, 0xc0, 0x3c,
+                0x08, 0xbf, 0xe4, 0x42, 0x06, 0xc7, 0xf5, 0xae, 0x92, 0xfe, 0x05, 0x86, 0x4f, 0x22,
+                0xad, 0x3e, 0xb7, 0xb9,
+            ];
+            if digest.as_slice() == ARCHIVE_NOTFOUND_SHA256 {
+                return None;
+            }
+        }
         if let Ok(img) = image::load_from_memory(&bytes) {
             return Some(cover(img.into_rgba8()));
         }
@@ -488,18 +562,39 @@ fn extract(ffmpeg: PathBuf, url: &str, timestamp: Option<u32>) -> Option<image::
         .map(|img| img.into_rgba8())
 }
 
-pub fn paint(painter: &Painter, rect: Rect, image: &TextureHandle) {
-    let source_aspect = image.aspect_ratio();
-    let target_aspect = rect.aspect_ratio();
+/// Computes cover-mode UV coordinates for drawing an image of `source_aspect` into a box of
+/// `target_aspect`. `align_y` controls vertical framing when height is cropped: `0.0` aligns
+/// to the top edge (preserving heads/faces), `0.5` centers vertically.
+pub fn cover_uv(source_aspect: f32, target_aspect: f32, align_y: f32) -> Rect {
     let uv_width = (target_aspect / source_aspect).min(1.);
     let uv_height = (source_aspect / target_aspect).min(1.);
-    let uv = Rect::from_center_size(pos2(0.5, 0.5), egui::vec2(uv_width, uv_height));
+    let x0 = (1. - uv_width) * 0.5;
+    let y0 = (1. - uv_height) * align_y.clamp(0., 1.);
+    Rect::from_min_size(pos2(x0, y0), egui::vec2(uv_width, uv_height))
+}
+
+pub fn paint(painter: &Painter, rect: Rect, image: &TextureHandle) {
+    // Top-biased cover crop so heads and faces near the top of video stills are not cut off.
+    paint_aligned(painter, rect, image, 0.16);
+}
+
+pub fn paint_aligned(painter: &Painter, rect: Rect, image: &TextureHandle, align_y: f32) {
+    let uv = cover_uv(image.aspect_ratio(), rect.aspect_ratio(), align_y);
     painter.image(image.id(), rect, uv, Color32::WHITE);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_uv_top_alignment_preserves_top_of_frame() {
+        // 16:9 still inside a wide 2.4:1 hero slot: crops height, keeping the top near y=0.
+        let uv = cover_uv(16. / 9., 2.4, 0.10);
+        assert!(uv.top() < 0.04, "top of frame should remain visible: {uv:?}");
+        assert!(uv.bottom() < 0.85, "excess crop should come from the bottom: {uv:?}");
+        assert!((uv.width() - 1.0).abs() < 1e-5);
+    }
 
     #[test]
     fn disk_cache_prunes_oldest_and_tmp_files() {

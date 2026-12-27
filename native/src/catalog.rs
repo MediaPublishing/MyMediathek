@@ -62,6 +62,19 @@ pub struct Film {
 }
 
 impl Film {
+    /// Returns a display-ready copy for archived bookmarks that lack title/channel metadata
+    /// (for example URL-only entries imported from older MediathekView `bookmarks.json` files).
+    pub fn archived_display(&self) -> Self {
+        let mut out = self.clone();
+        if out.channel.trim().is_empty() {
+            out.channel = Arc::from(infer_channel_from_url(&out.url));
+        }
+        if out.title.trim().is_empty() {
+            out.title = infer_title_from_url(&out.url);
+        }
+        out
+    }
+
     pub fn prepare(&mut self) {
         let ch = self.channel.to_lowercase();
         let tp = self.topic.to_lowercase();
@@ -117,6 +130,11 @@ impl Film {
         }
         if self.title.contains("Gebärden") {
             bits |= FilmFlags::SIGN_LANG;
+        }
+        if self.geo.is_empty() {
+            if let Some(inferred) = infer_geo_from_url(&self.url) {
+                self.geo = inferred.to_owned();
+            }
         }
         if !self.geo.is_empty() {
             bits |= FilmFlags::HAS_GEO;
@@ -246,6 +264,193 @@ pub fn is_eu_country(code: &str) -> bool {
             | "ES"
             | "SE"
     )
+}
+
+/// Infers broadcaster geo-restrictions from well-known CDN URL path markers when
+/// MediathekView's `geo` column is empty (covering 50k+ SR/SRF/ZDF/SWR/BR/KiKA/WDR/RBB streams).
+fn infer_geo_from_url(url: &str) -> Option<&'static str> {
+    if url.is_empty() {
+        return None;
+    }
+    let low = url.to_ascii_lowercase();
+    if low.contains("/world/")
+        || low.contains("/none/")
+        || low.contains("/int/")
+        || low.contains("/weltweit/")
+    {
+        return None;
+    }
+    if low.contains("srf-vod-amd.akamaized.net/ch/")
+        || low.contains("srf-vod-amd.akamaized.net/de-ch/")
+    {
+        return Some("CH");
+    }
+    if low.contains("/geode/")
+        || low.contains("wdrmedien-a.akamaihd.net/medp/ondemand/de/")
+        || low.contains("rbbmediapmdp-a.akamaihd.net/content/de/")
+        || low.contains("akamaihd.net/de/")
+        || low.contains("zdf.de/de/")
+        || low.contains("daserste.de/de/")
+    {
+        return Some("DE");
+    }
+    if low.contains("akamaihd.net/dach/")
+        || low.contains("zdf.de/dach/")
+        || low.contains("/de-at-ch/")
+    {
+        return Some("DE-AT-CH");
+    }
+    if low.contains("akamaihd.net/eu/") || low.contains("zdf.de/eu/") {
+        return Some("EU");
+    }
+    // Exact "/geo/" segment on German public broadcaster CDNs (avoids false hits like "/geo-tour").
+    if low.contains("/geo/")
+        && (low.contains("akamaihd.net")
+            || low.contains("ard-mcdn.de")
+            || low.contains("cdn-storage.br.de"))
+    {
+        return Some("DE");
+    }
+    None
+}
+
+fn infer_channel_from_url(raw: &str) -> &'static str {
+    let lower = raw.to_ascii_lowercase();
+    for (needle, name) in [
+        ("/3sat/", "3sat"),
+        ("arte", "ARTE"),
+        ("phoenix", "PHOENIX"),
+        ("kika", "KiKA"),
+        ("swr", "SWR"),
+        ("wdr", "WDR"),
+        ("ndr", "NDR"),
+        ("mdr", "MDR"),
+        ("rbb", "rbb"),
+        ("br-online", "BR"),
+        ("br.de", "BR"),
+        ("/br/", "BR"),
+        ("hr-online", "HR"),
+        ("/hr/", "HR"),
+        ("srf", "SRF"),
+        ("orf", "ORF"),
+        ("daserste", "ARD"),
+        ("ard", "ARD"),
+        ("zdf", "ZDF"),
+    ] {
+        if lower.contains(needle) {
+            return name;
+        }
+    }
+    "Archiv"
+}
+
+fn infer_title_from_url(raw: &str) -> String {
+    let clean_url = raw.split(['?', '#']).next().unwrap_or(raw);
+    let segments: Vec<&str> = clean_url
+        .split('/')
+        .filter(|s| !s.is_empty() && !s.ends_with(':'))
+        .collect();
+    if segments.len() <= 1 {
+        return raw.to_owned();
+    }
+    let last = *segments.last().unwrap_or(&"");
+    let stem = last.rsplit_once('.').map(|(head, _)| head).unwrap_or(last);
+    let candidate = clean_url_segment(stem);
+    if is_meaningful_title(&candidate) {
+        return candidate;
+    }
+    // Fall back to the nearest meaningful parent directory segment (e.g. ".../grossstadtrevier/1633229.l.mp4").
+    for seg in segments.iter().rev().skip(1) {
+        let cleaned = clean_url_segment(seg);
+        if is_meaningful_title(&cleaned)
+            && !matches!(
+                cleaned.to_ascii_lowercase().as_str(),
+                "dach"
+                    | "none"
+                    | "int"
+                    | "de"
+                    | "zdf"
+                    | "3sat"
+                    | "swrfernsehen"
+                    | "video"
+                    | "videos"
+            )
+        {
+            return cleaned;
+        }
+    }
+    if candidate.is_empty() {
+        last.to_owned()
+    } else {
+        candidate
+    }
+}
+
+fn clean_url_segment(seg: &str) -> String {
+    let mut s = seg.trim();
+    // Strip trailing single-letter quality markers like ".l", ".xl", ".xxl".
+    while let Some((head, tail)) = s.rsplit_once('.') {
+        if matches!(
+            tail.to_ascii_lowercase().as_str(),
+            "l" | "m" | "s" | "xl" | "xxl" | "hd" | "mp4" | "m3u8"
+        ) {
+            s = head;
+        } else {
+            break;
+        }
+    }
+    let raw_parts: Vec<&str> = s.split(['_', '-']).filter(|p| !p.is_empty()).collect();
+    let mut words: Vec<String> = Vec::new();
+    for (idx, part) in raw_parts.iter().enumerate() {
+        let lower = part.to_ascii_lowercase();
+        // Skip leading 6- or 8-digit date stamps like "210512" or "20250402".
+        if idx == 0
+            && (part.len() == 6 || part.len() == 8)
+            && part.chars().all(|c| c.is_ascii_digit())
+        {
+            continue;
+        }
+        // Stop or skip technical bitrate/resolution/profile suffixes.
+        if lower == "sendeton"
+            || lower == "job"
+            || lower.ends_with("kbit")
+            || (lower.ends_with('k')
+                && lower[..lower.len() - 1].chars().all(|c| c.is_ascii_digit()))
+            || (lower.starts_with('p')
+                && lower.contains('v')
+                && lower[1..].chars().all(|c| c.is_ascii_digit() || c == 'v'))
+            || (lower.contains('x')
+                && lower.split_once('x').is_some_and(|(a, b)| {
+                    !a.is_empty()
+                        && !b.is_empty()
+                        && a.chars().all(|c| c.is_ascii_digit())
+                        && b.chars().all(|c| c.is_ascii_digit())
+                }))
+            || (lower.ends_with('p')
+                && lower.len() <= 4
+                && lower[..lower.len() - 1].chars().all(|c| c.is_ascii_digit()))
+            || (lower.starts_with('a')
+                && lower.len() <= 5
+                && lower[1..].chars().all(|c| c.is_ascii_digit() || c == 'a'))
+        {
+            continue;
+        }
+        let mut chars = part.chars();
+        if let Some(first) = chars.next() {
+            let mut word = String::new();
+            for c in first.to_uppercase() {
+                word.push(c);
+            }
+            word.push_str(chars.as_str());
+            words.push(word);
+        }
+    }
+    words.join(" ")
+}
+
+fn is_meaningful_title(text: &str) -> bool {
+    let alpha = text.chars().filter(|c| c.is_alphabetic()).count();
+    alpha >= 3
 }
 
 fn film_seconds(value: &str) -> u32 {
@@ -437,7 +642,9 @@ impl CatalogData {
         let mut unfinished = Vec::new();
         let mut topic_counts: HashMap<&str, usize> = HashMap::new();
         for film in &films {
-            channels.insert(film.channel.as_ref());
+            if is_mediathek(film) {
+                channels.insert(film.channel.as_ref());
+            }
             if !film.topic.is_empty() {
                 *topic_counts.entry(film.topic.as_ref()).or_default() += 1;
             }
@@ -452,7 +659,7 @@ impl CatalogData {
             .map(|(topic, count)| (topic.to_owned(), topic.to_lowercase(), count))
             .collect();
         topics.sort_unstable_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
-        let highlights = crate::home::pick_highlights(&films, active_country);
+        let highlights = crate::home::pick_highlights(&films, active_country, &[], &HashSet::new());
         Self {
             topics,
             highlights,
@@ -532,6 +739,40 @@ fn default_true() -> bool {
     true
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ArchivePreset {
+    pub name: String,
+    pub query: String,
+    pub browse_channel: Option<usize>,
+    pub folder_id: String,
+    pub folder_title: String,
+    pub decade: String,
+    pub year_from: String,
+    pub year_to: String,
+    pub language: String,
+    pub subject: String,
+    pub length: String,
+    pub sort: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct SavedDownload {
+    pub title: String,
+    pub channel: String,
+    pub topic: String,
+    pub date: String,
+    pub seconds: u32,
+    pub description: String,
+    pub website: String,
+    pub file: String,
+    pub url: String,
+    pub film_url: String,
+    pub size_bytes: u64,
+    pub added_unix: i64,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Profile {
@@ -571,9 +812,46 @@ pub struct Profile {
     /// Check GitHub Releases for newer versions automatically on startup.
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    pub last_news_version: String,
     /// One-time migration marker for standard filter defaults (hide_audio, hide_sign, dedup).
     #[serde(default)]
     pub filter_defaults_v2: bool,
+    /// One-time sync marker so existing preferred channels become the initial default channel filter.
+    #[serde(default)]
+    pub favorites_filter_v1: bool,
+    /// Automatically play the next episode of the series (or a similar programme) when playback finishes.
+    #[serde(default = "default_true")]
+    pub autoplay: bool,
+    /// Saved search presets for the Internet Archive section.
+    #[serde(default)]
+    pub archive_presets: Vec<ArchivePreset>,
+    /// Persisted completed downloads with context metadata for offline playback.
+    #[serde(default)]
+    pub downloads_history: Vec<SavedDownload>,
+    /// Which sources are shown (Mediathek, Internet Archive, YouTube).
+    #[serde(default)]
+    pub sources: crate::youtube::SourceToggles,
+    #[serde(default)]
+    pub youtube_sources: Vec<crate::youtube::YoutubeSource>,
+    #[serde(default)]
+    pub youtube_seeded: bool,
+    /// Browser whose YouTube login yt-dlp may use; empty means never.
+    #[serde(default)]
+    pub youtube_browser: String,
+    #[serde(default)]
+    pub my_channels: Vec<crate::channels::MyChannel>,
+    /// App-only proxy, e.g. socks5://user:pass@de.example.net:1080 (only this app uses it).
+    #[serde(default)]
+    pub proxy_url: String,
+    /// "off", "auto" (only blocked programmes) or "always".
+    #[serde(default)]
+    pub proxy_mode: String,
+    /// Country the proxy exits in, from the last test.
+    #[serde(default)]
+    pub proxy_country: String,
+    /// Order of the navigation sections (person can drag them).
+    #[serde(default)]
+    pub nav_order: Vec<String>,
 }
 
 impl Default for Profile {
@@ -606,7 +884,21 @@ impl Default for Profile {
             hide_unplayable_geo: true,
             region_override: String::new(),
             auto_check_updates: true,
+            last_news_version: String::new(),
             filter_defaults_v2: true,
+            favorites_filter_v1: true,
+            autoplay: true,
+            archive_presets: Vec::new(),
+            downloads_history: Vec::new(),
+            sources: crate::youtube::SourceToggles::default(),
+            youtube_sources: Vec::new(),
+            youtube_seeded: false,
+            youtube_browser: String::new(),
+            my_channels: Vec::new(),
+            proxy_url: String::new(),
+            proxy_mode: "auto".into(),
+            proxy_country: String::new(),
+            nav_order: Vec::new(),
         }
     }
 }
@@ -623,6 +915,14 @@ impl Profile {
             }
             self.current.dedup = true;
             self.filter_defaults_v2 = true;
+        }
+        if !self.favorites_filter_v1 {
+            if !self.favorites.is_empty() && self.current.channels.is_empty() {
+                let mut chs: Vec<String> = self.favorites.iter().cloned().collect();
+                chs.sort();
+                self.current.channels = chs;
+            }
+            self.favorites_filter_v1 = true;
         }
         for (_, preset) in &mut self.presets {
             preset.normalize();
@@ -1191,6 +1491,71 @@ mod tests {
     }
 
     #[test]
+    fn infers_missing_geo_from_broadcaster_cdn_urls() {
+        let mut sr = Film {
+            url: "https://srstorage01-a.akamaihd.net/Video/GeoDE/KAB-241112-071515_P.mp4".into(),
+            ..Film::default()
+        };
+        sr.prepare();
+        assert_eq!(sr.geo, "DE");
+        assert!(!sr.available_in("US"));
+        assert!(sr.available_in("DE"));
+
+        let mut srf = Film {
+            url: "https://srf-vod-amd.akamaized.net/ch/hls/1234/master.m3u8".into(),
+            ..Film::default()
+        };
+        srf.prepare();
+        assert_eq!(srf.geo, "CH");
+        assert!(!srf.available_in("DE"));
+        assert!(srf.available_in("CH"));
+
+        let mut zdf_dach = Film {
+            url: "https://nrodlzdf-a.akamaihd.net/dach/phoenix/25/01/test.mp4".into(),
+            ..Film::default()
+        };
+        zdf_dach.prepare();
+        assert_eq!(zdf_dach.geo, "DE-AT-CH");
+        assert!(zdf_dach.available_in("AT"));
+        assert!(!zdf_dach.available_in("US"));
+
+        let mut world = Film {
+            url: "https://srf-vod-amd.akamaized.net/world/hls/1234/master.m3u8".into(),
+            ..Film::default()
+        };
+        world.prepare();
+        assert!(world.geo.is_empty());
+        assert!(world.available_in("US"));
+
+        let mut geo_tour = Film {
+            url: "https://odplanetschule-a.akamaihd.net/schulfernsehen/geo-tour/test.mp4".into(),
+            ..Film::default()
+        };
+        geo_tour.prepare();
+        assert!(geo_tour.geo.is_empty());
+    }
+
+    #[test]
+    fn archived_display_infers_readable_title_and_channel() {
+        let f1 = Film {
+            url: "https://rodlzdf-a.akamaihd.net/dach/3sat/21/05/210512_helvetica_2_fernsehfilm/2/210512_helvetica_2_fernsehfilm_2360k_p35v15.mp4".into(),
+            ..Film::default()
+        }
+        .archived_display();
+        assert_eq!(&*f1.channel, "3sat");
+        assert_eq!(f1.title, "Helvetica 2 Fernsehfilm");
+
+        let f2 = Film {
+            url: "https://pdodswr-a.akamaihd.net/swrfernsehen/grossstadtrevier/1633229.l.mp4"
+                .into(),
+            ..Film::default()
+        }
+        .archived_display();
+        assert_eq!(&*f2.channel, "SWR");
+        assert_eq!(f2.title, "Grossstadtrevier");
+    }
+
+    #[test]
     fn default_filter_hides_accessibility_and_duplicates_and_migrates_once() {
         let def = Filter::default();
         assert!(def.hide_audio);
@@ -1217,6 +1582,21 @@ mod tests {
     }
 
     #[test]
+    fn favorites_prepopulate_channel_filter_and_highlights() {
+        let mut legacy: Profile =
+            serde_json::from_str(r#"{"favorites":["ZDF","ARD"]}"#).unwrap();
+        assert!(!legacy.favorites_filter_v1);
+        legacy.normalize();
+        assert!(legacy.favorites_filter_v1);
+        assert_eq!(legacy.current.channels, vec!["ARD".to_owned(), "ZDF".to_owned()]);
+
+        let films = crate::demo::films();
+        let picks = crate::home::pick_highlights(&films, None, &["ZDF".to_owned()], &HashSet::new());
+        assert!(!picks.is_empty());
+        assert!(picks.iter().all(|&i| films[i].channel.as_ref() == "ZDF"));
+    }
+
+    #[test]
     #[ignore = "requires the existing local installation; imports only into memory"]
     fn imports_existing_installation() {
         let mut profile = Profile::default();
@@ -1232,4 +1612,29 @@ mod tests {
         assert!(!profile.saved.is_empty());
         assert!(!profile.old_hashes.is_empty());
     }
+}
+
+/// Which of the three separate sources a programme comes from.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Source {
+    Mediathek,
+    YouTube,
+    Archive,
+}
+
+pub fn source_of(f: &Film) -> Source {
+    if f.channel.as_ref() == crate::youtube::CHANNEL || crate::youtube::is_youtube(&f.url) {
+        Source::YouTube
+    } else if f.url.starts_with("ia:")
+        || f.url.contains("archive.org/")
+        || f.channel.as_ref() == "Internet Archive"
+    {
+        Source::Archive
+    } else {
+        Source::Mediathek
+    }
+}
+
+pub fn is_mediathek(f: &Film) -> bool {
+    source_of(f) == Source::Mediathek
 }

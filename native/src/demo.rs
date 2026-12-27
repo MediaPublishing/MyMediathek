@@ -88,10 +88,26 @@ pub fn films() -> Vec<Film> {
             50,
         ),
     ];
+    // Assign realistic German broadcast times so the TV-Guide timeline looks populated in demo mode.
+    let slots: [(&str, &str); 12] = [
+        ("30.11.2026", "20:15:00"),
+        ("30.11.2026", "20:15:00"),
+        ("30.11.2026", "20:15:00"),
+        ("30.11.2026", "20:15:00"),
+        ("30.11.2026", "21:15:00"),
+        ("30.11.2026", "20:15:00"),
+        ("30.11.2026", "21:00:00"),
+        ("30.11.2026", "21:10:00"),
+        ("30.11.2026", "21:45:00"),
+        ("30.11.2026", "21:05:00"),
+        ("30.11.2026", "19:30:00"),
+        ("29.11.2026", "20:15:00"),
+    ];
     programs
         .into_iter()
         .enumerate()
         .map(|(i, (channel, topic, title, description, length))| {
+            let (date, time) = slots[i % slots.len()];
             let mut film = Film {
                 channel: Arc::from(channel),
                 topic: Arc::from(topic),
@@ -99,8 +115,9 @@ pub fn films() -> Vec<Film> {
                 description: description.into(),
                 seconds: length * 60,
                 url: format!("demo:{i}"),
-                date: format!("{:02}.11.2026", 30 - i),
-                timestamp: 1796000000 - i as i64 * 86400,
+                date: date.into(),
+                time: time.into(),
+                timestamp: 1796000000 - i as i64 * 3600,
                 hd: if i % 3 != 2 {
                     "demo".into()
                 } else {

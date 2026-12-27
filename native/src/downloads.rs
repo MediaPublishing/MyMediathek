@@ -1,6 +1,6 @@
 //! Typed download queue with live progress, cancellation, retry, and exFAT/NAS-safe file finalization.
 
-use crate::net;
+use crate::{catalog::SavedDownload, net};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -10,8 +10,34 @@ use std::{
         Arc,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum DownloadFilter {
+    #[default]
+    All,
+    Active,
+    Completed,
+    Stopped,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum DownloadSort {
+    #[default]
+    Newest,
+    Title,
+    Size,
+    Status,
+}
+
+#[derive(Default)]
+pub struct DownloadsUiState {
+    pub filter: DownloadFilter,
+    pub sort: DownloadSort,
+    pub query: String,
+    pub expanded_id: Option<u64>,
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum DownloadState {
@@ -23,6 +49,20 @@ pub enum DownloadState {
 }
 
 impl DownloadState {
+    pub fn is_active(&self) -> bool {
+        matches!(self, Self::Queued | Self::Downloading { .. })
+    }
+
+    pub fn sort_rank(&self) -> u8 {
+        match self {
+            Self::Downloading { .. } => 0,
+            Self::Queued => 1,
+            Self::Completed => 2,
+            Self::Cancelled => 3,
+            Self::Failed(_) => 4,
+        }
+    }
+
     pub fn label(&self) -> String {
         match self {
             Self::Queued => "In Warteschlange".into(),
@@ -59,11 +99,81 @@ impl DownloadState {
 pub struct DownloadItem {
     pub id: u64,
     pub title: String,
+    pub channel: String,
+    pub topic: String,
+    pub date: String,
+    pub seconds: u32,
+    pub description: String,
+    pub website: String,
     pub file: PathBuf,
+    pub file_exists: bool,
+    pub size_bytes: u64,
+    pub added_unix: i64,
     pub state: DownloadState,
     pub url: String,
     pub film_url: String,
     pub cancel: Arc<AtomicBool>,
+}
+
+impl DownloadItem {
+    pub fn now_unix() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64)
+    }
+
+    pub fn from_saved(id: u64, saved: &SavedDownload) -> Self {
+        let file = PathBuf::from(&saved.file);
+        let meta = fs::metadata(&file).ok();
+        let file_exists = meta.as_ref().is_some_and(|m| m.is_file());
+        let size_bytes = if saved.size_bytes > 0 {
+            saved.size_bytes
+        } else {
+            meta.map_or(0, |m| m.len())
+        };
+        Self {
+            id,
+            title: saved.title.clone(),
+            channel: saved.channel.clone(),
+            topic: saved.topic.clone(),
+            date: saved.date.clone(),
+            seconds: saved.seconds,
+            description: saved.description.clone(),
+            website: saved.website.clone(),
+            file,
+            file_exists,
+            size_bytes,
+            added_unix: saved.added_unix,
+            state: DownloadState::Completed,
+            url: saved.url.clone(),
+            film_url: saved.film_url.clone(),
+            cancel: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn to_saved(&self) -> SavedDownload {
+        SavedDownload {
+            title: self.title.clone(),
+            channel: self.channel.clone(),
+            topic: self.topic.clone(),
+            date: self.date.clone(),
+            seconds: self.seconds,
+            description: self.description.clone(),
+            website: self.website.clone(),
+            file: self.file.to_string_lossy().into_owned(),
+            url: self.url.clone(),
+            film_url: self.film_url.clone(),
+            size_bytes: self.effective_size(),
+            added_unix: self.added_unix,
+        }
+    }
+
+    pub fn effective_size(&self) -> u64 {
+        match self.state {
+            DownloadState::Downloading { downloaded, total } => total.unwrap_or(downloaded),
+            _ => self.size_bytes,
+        }
+    }
 }
 
 pub fn format_bytes(bytes: u64) -> String {
@@ -123,7 +233,27 @@ pub fn run_download(
     let temp = dest.with_extension(format!("{extension}.{}.{id}.part", std::process::id()));
     let hls = url.split('?').next().unwrap_or("").ends_with(".m3u8");
 
-    let download_result = if hls {
+    let relayed = crate::geo::original_url(url);
+    let download_result = if let Some(original) = relayed.as_deref().filter(|_| !hls) {
+        let mut last_report = Instant::now() - Duration::from_secs(1);
+        crate::geo::download_via_proxy(original, &temp, &cancel, |done, total| {
+            if last_report.elapsed() >= Duration::from_millis(150) {
+                last_report = Instant::now();
+                on_progress(done, total);
+            }
+        })
+    } else if relayed.is_some() {
+        // HLS through the local relay (playlists are rewritten there).
+        download_hls(url, &temp, &cancel)
+    } else if crate::youtube::is_youtube(url) {
+        let mut last_report = Instant::now() - Duration::from_secs(1);
+        crate::youtube::download(url, &temp, &cancel, |done, total| {
+            if last_report.elapsed() >= Duration::from_millis(150) {
+                last_report = Instant::now();
+                on_progress(done, total);
+            }
+        })
+    } else if hls {
         net::validate_public_url(url, false)?;
         download_hls(url, &temp, &cancel)
     } else {
