@@ -3,6 +3,32 @@
 #import <AVFoundation/AVFoundation.h>
 #include <math.h>
 
+// This view observes pointer motion without intercepting AVKit's clicks.
+@interface FloatingVideoContent : NSView
+@property (weak) NSView *tools;
+@end
+
+@implementation FloatingVideoContent
+- (void)showTools {
+    self.tools.hidden = NO;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideTools) object:nil];
+    [self performSelector:@selector(hideTools) withObject:nil afterDelay:2.5];
+}
+- (void)hideTools {
+    NSPoint point = [self convertPoint:self.window.mouseLocationOutsideOfEventStream fromView:nil];
+    NSView *focused = [self.window.firstResponder isKindOfClass:NSView.class] ? (NSView *)self.window.firstResponder : nil;
+    if (!self.window || NSPointInRect(point, self.tools.frame)) return;
+    if ([focused isDescendantOf:self.tools]) {
+        [self performSelector:@selector(hideTools) withObject:nil afterDelay:2.5];
+        return;
+    }
+    self.tools.hidden = YES;
+}
+- (void)mouseMoved:(NSEvent *)event { [self showTools]; [super mouseMoved:event]; }
+- (void)mouseEntered:(NSEvent *)event { [self showTools]; }
+- (void)mouseExited:(NSEvent *)event { [self hideTools]; }
+@end
+
 @interface MediathekPlayer : NSView <NSWindowDelegate>
 @property (strong) AVPlayerView *video;
 @property (strong) NSButton *speedReset;
@@ -239,8 +265,14 @@ static NSArray<NSDictionary *> *parseSubtitles(NSData *data) {
     self.speedReset.contentTintColor = (fabsf(rate - 1.0f) > 0.001f) ? NSColor.controlAccentColor : [NSColor colorWithWhite:0.92 alpha:1.0];
 }
 - (void)resetSpeed:(id)sender { [self applyRate:1.0f]; }
-- (void)slower:(id)sender { [self applyRate:self.currentRate - 0.1f]; }
-- (void)faster:(id)sender { [self applyRate:self.currentRate + 0.1f]; }
+- (void)slower:(id)sender {
+    float rate = self.currentRate;
+    [self applyRate:rate > 2 ? (ceilf(rate * 4) - 1) / 4 : rate - 0.1f];
+}
+- (void)faster:(id)sender {
+    float rate = self.currentRate;
+    [self applyRate:rate >= 2 ? (floorf(rate * 4) + 1) / 4 : fminf(2, rate + 0.1f)];
+}
 - (void)applyZoom:(BOOL)fill {
     self.zoomFill = fill;
     self.video.videoGravity = fill ? AVLayerVideoGravityResizeAspectFill : AVLayerVideoGravityResizeAspect;
@@ -397,8 +429,8 @@ static NSArray<NSDictionary *> *parseSubtitles(NSData *data) {
         NSWindowCollectionBehaviorFullScreenAuxiliary;
     panel.delegate = self;
 
-    // Keep the window controls and opacity in their own strip above AVKit.
-    NSView *content = [[NSView alloc] init];
+    // Keep the video full size, including the area behind the floating controls.
+    FloatingVideoContent *content = [[FloatingVideoContent alloc] init];
     content.wantsLayer = YES;
     content.layer.backgroundColor = NSColor.blackColor.CGColor;
     content.layer.cornerRadius = 10;
@@ -429,7 +461,7 @@ static NSArray<NSDictionary *> *parseSubtitles(NSData *data) {
     slider.continuous = YES;
     slider.controlSize = NSControlSizeSmall;
     slider.toolTip = @"Deckkraft des Schwebefensters (20 % – 100 %)";
-    NSLayoutConstraint *sliderWidth = [slider.widthAnchor constraintEqualToConstant:90];
+    NSLayoutConstraint *sliderWidth = [slider.widthAnchor constraintEqualToConstant:75];
     sliderWidth.priority = NSLayoutPriorityDefaultLow - 1;
     sliderWidth.active = YES;
     [slider.widthAnchor constraintGreaterThanOrEqualToConstant:40].active = YES;
@@ -456,37 +488,31 @@ static NSArray<NSDictionary *> *parseSubtitles(NSData *data) {
     pill.blendingMode = NSVisualEffectBlendingModeWithinWindow;
     pill.state = NSVisualEffectStateActive;
     pill.wantsLayer = YES;
-    pill.layer.cornerRadius = 8;
+    pill.layer.cornerRadius = 12;
     pill.layer.masksToBounds = YES;
     pill.translatesAutoresizingMaskIntoConstraints = NO;
     [pill addSubview:bar];
 
-    // Invisible strip along the top so the window can still be dragged by its upper edge.
-    NSView *dragStrip = [[NSView alloc] init];
-    dragStrip.translatesAutoresizingMaskIntoConstraints = NO;
-    [content addSubview:dragStrip];
-    [content addSubview:pill];
-    [NSLayoutConstraint activateConstraints:@[
-        [dragStrip.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [dragStrip.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [dragStrip.topAnchor constraintEqualToAnchor:content.topAnchor],
-        [dragStrip.heightAnchor constraintEqualToConstant:34]
-    ]];
-
+    [content addSubview:pill positioned:NSWindowAbove relativeTo:videoHost];
+    content.tools = pill;
+    panel.acceptsMouseMovedEvents = YES;
+    [content addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingInVisibleRect | NSTrackingActiveAlways | NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved
+        owner:content userInfo:nil]];
     [NSLayoutConstraint activateConstraints:@[
         [videoHost.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
         [videoHost.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [videoHost.topAnchor constraintEqualToAnchor:dragStrip.bottomAnchor],
+        [videoHost.topAnchor constraintEqualToAnchor:content.topAnchor],
         [videoHost.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
         [bar.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor],
         [bar.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor],
         [bar.topAnchor constraintEqualToAnchor:pill.topAnchor],
         [bar.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor],
-        [slider.widthAnchor constraintLessThanOrEqualToAnchor:content.widthAnchor constant:-210],
-        [pill.centerYAnchor constraintEqualToAnchor:dragStrip.centerYAnchor],
-        [pill.leadingAnchor constraintGreaterThanOrEqualToAnchor:content.leadingAnchor constant:76],
-        [pill.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-5],
-        [pill.heightAnchor constraintEqualToConstant:28]
+        [pill.widthAnchor constraintLessThanOrEqualToAnchor:content.widthAnchor constant:-12],
+        // AVKit reserves the top right for volume and the bottom edge for playback.
+        [pill.topAnchor constraintEqualToAnchor:content.topAnchor constant:72],
+        [pill.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-6],
+        [pill.heightAnchor constraintEqualToConstant:32]
     ]];
 
     self.overlayPanel = panel;
@@ -503,6 +529,7 @@ static NSArray<NSDictionary *> *parseSubtitles(NSData *data) {
     panel.hasShadow = YES;
     [panel invalidateShadow];
     [panel orderFrontRegardless];
+    [content showTools];
 }
 - (void)exitFloatingOverlay {
     if (!self.isFloating) return;
@@ -801,6 +828,18 @@ bool mediathek_player_open_mode(void *handle, const char *link, double resume, c
     playerView.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     AVPlayerView *video = [[AVPlayerView alloc] init];
     video.controlsStyle = AVPlayerViewControlsStyleInline;
+    if (@available(macOS 13.0, *)) {
+        NSMutableArray<AVPlaybackSpeed *> *speeds = [NSMutableArray array];
+        for (AVPlaybackSpeed *speed in AVPlaybackSpeed.systemDefaultSpeeds) {
+            if (speed.rate < 2) [speeds addObject:speed];
+        }
+        for (int quarter = 8; quarter <= 12; ++quarter) {
+            float rate = quarter / 4.0f;
+            NSString *name = [[NSString stringWithFormat:@"%g×", rate] stringByReplacingOccurrencesOfString:@"." withString:@","];
+            [speeds addObject:[[AVPlaybackSpeed alloc] initWithRate:rate localizedName:name]];
+        }
+        video.speeds = speeds;
+    }
     video.showsFullScreenToggleButton = YES;
     video.allowsPictureInPicturePlayback = NO;
     video.player = [[AVPlayer alloc] init];
@@ -818,13 +857,13 @@ bool mediathek_player_open_mode(void *handle, const char *link, double resume, c
 
     NSButton *back = makeIconButton(@"gobackward.10", @"−10 s", @"10 Sekunden zurück", playerView, @selector(back:));
     NSButton *forward = makeIconButton(@"goforward.10", @"+10 s", @"10 Sekunden vor", playerView, @selector(forward:));
-    NSButton *slower = makeIconButton(@"minus", @"−", @"Langsamer (0,1er-Schritte)", playerView, @selector(slower:));
+    NSButton *slower = makeIconButton(@"minus", @"−", @"Langsamer (über 2× in 0,25er-Schritten)", playerView, @selector(slower:));
     NSButton *speedReset = [NSButton buttonWithTitle:@"1×" target:playerView action:@selector(resetSpeed:)];
     speedReset.bezelStyle = NSBezelStyleRecessed;
     speedReset.toolTip = @"Aktuelles Tempo (klicken für 1×)";
     speedReset.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightSemibold];
     playerView.speedReset = speedReset;
-    NSButton *faster = makeIconButton(@"plus", @"+", @"Schneller (0,1er-Schritte)", playerView, @selector(faster:));
+    NSButton *faster = makeIconButton(@"plus", @"+", @"Schneller (ab 2× in 0,25er-Schritten bis 3×)", playerView, @selector(faster:));
 
     NSButton *zoomBtn = makeIconButton(@"aspectratio", @"Zoom", @"Bildformat: Einpassen / Ausfüllen", playerView, @selector(toggleZoom:));
     playerView.zoomToggle = zoomBtn;

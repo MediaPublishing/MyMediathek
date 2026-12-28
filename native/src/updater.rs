@@ -55,6 +55,10 @@ pub fn parse_semver(raw: &str) -> Option<(u32, u32, u32)> {
 
 pub fn is_newer(remote: &str, current: &str) -> bool {
     match (parse_semver(remote), parse_semver(current)) {
+        (Some(r), Some(c)) if r == c && current.contains("-local.") => {
+            let build = |s: &str| s.split_once("-local.")?.1.parse::<u32>().ok();
+            !remote.contains('-') || build(remote).zip(build(current)).is_some_and(|(a, b)| a > b)
+        }
         (Some(r), Some(c)) => r > c,
         _ => false,
     }
@@ -362,6 +366,10 @@ mod tests {
     #[test]
     fn compares_semver_versions_correctly() {
         assert!(is_newer("v0.2.0", "0.1.0"));
+        assert!(is_newer("v0.4.0", "0.4.0-local.1"));
+        assert!(is_newer("0.4.0-local.2", "0.4.0-local.1"));
+        assert!(!is_newer("0.4.0-local.1", "0.4.0-local.2"));
+        assert!(!is_newer("v0.3.0", "0.4.0-local.1"));
         assert!(is_newer("0.10.0", "0.2.0"));
         assert!(is_newer("1.0.0", "0.9.9"));
         assert!(!is_newer("v0.2.0", "0.2.0"));

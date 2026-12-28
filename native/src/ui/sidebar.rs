@@ -312,7 +312,7 @@ impl App {
                         "nav_media" => {
                         // 3. MEINE MEDIEN (collapsible)
                         if self.sidebar_section_open(ui, p, "nav_media", "MEINE MEDIEN") {
-                            for page in [Page::Saved, Page::History, Page::Follows] {
+                            for page in [Page::Personal, Page::Saved, Page::History, Page::Follows] {
                                 self.nav_item(ui, p, page);
                             }
                             self.nav_downloads_item(ui, p);
@@ -525,6 +525,7 @@ impl App {
             Page::History => Glyph::Clock,
             Page::Follows => Glyph::Bell,
             Page::Downloads => Glyph::Download,
+            Page::Personal => Glyph::Folder,
             Page::International => Glyph::Globe,
             Page::YouTube => Glyph::Play,
             Page::Channels => Glyph::Tv,

@@ -17,6 +17,14 @@ use std::{path::PathBuf, process::Command, thread};
 
 /// Injection-safe OS file/folder picker using `osascript`'s `on run argv` on macOS.
 pub fn native_pick(target: PickTarget, start: &str) -> Option<String> {
+    pick_with_prompt(target, start, "Downloadordner auswählen")
+}
+
+pub fn pick_movie_folder() -> Option<String> {
+    pick_with_prompt(PickTarget::Folder, "", "Filmordner auswählen")
+}
+
+fn pick_with_prompt(target: PickTarget, start: &str, folder_prompt: &str) -> Option<String> {
     let folder = target != PickTarget::Catalog;
     let start = PathBuf::from(start.trim());
     let start_dir = if start.is_dir() {
@@ -27,7 +35,7 @@ pub fn native_pick(target: PickTarget, start: &str) -> Option<String> {
     let output = if cfg!(target_os = "macos") {
         let prompt = match target {
             PickTarget::Catalog => "Filmliste auswählen (.json oder .xz)",
-            PickTarget::Folder => "Downloadordner auswählen",
+            PickTarget::Folder => folder_prompt,
             PickTarget::Import => "Ordner mit den MediathekView-Einstellungen auswählen",
         };
         let invisibles = if target == PickTarget::Import {

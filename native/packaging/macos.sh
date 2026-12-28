@@ -28,6 +28,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$WORK"
 
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
 
+# Keep the build machine's home directory out of Rust source locations.
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 echo "Baue Version $VERSION …"
 if [[ "${UNIVERSAL:-0}" == "1" ]]; then
   if [[ -d "/opt/homebrew/opt/rustup/bin" ]]; then

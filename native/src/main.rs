@@ -11,6 +11,7 @@ mod integrations;
 mod mcp;
 mod net;
 mod news;
+mod personal;
 #[cfg(target_os = "macos")]
 mod player;
 mod preview;
@@ -55,6 +56,7 @@ pub enum Page {
     History,
     Follows,
     Downloads,
+    Personal,
     International,
     YouTube,
     Channels,
@@ -71,6 +73,7 @@ impl Page {
             Self::History => "Verlauf",
             Self::Follows => "Abos",
             Self::Downloads => "Downloads",
+            Self::Personal => "Eigene Filme",
             Self::International => "Internet Archive",
             Self::YouTube => "YouTube",
             Self::Channels => "Meine Kanäle",
@@ -179,6 +182,7 @@ pub enum Event {
 }
 
 pub struct App {
+    personal: personal::State,
     pub page: Page,
     pub films: Arc<Vec<Film>>,
     pub unfinished: Vec<Film>,
@@ -356,6 +360,7 @@ impl App {
         filter.normalize();
 
         let mut app = Self {
+            personal: personal::State::default(),
             page: Page::Discover,
             youtube: youtube::YoutubeState::default(),
             mychannels: channels::ChannelsState::default(),
@@ -482,6 +487,7 @@ impl App {
         if let Some(cfg) = &shot {
             app.show_news = std::env::var_os("MYMEDIATHEK_SHOT_NEWS").is_some() && !cfg.settings;
             app.news_expanded = std::env::var_os("MYMEDIATHEK_SHOT_NEWS").is_some() && cfg.settings;
+            if std::env::var_os("MYMEDIATHEK_SHOT_PERSONAL").is_some() {app.page = Page::Personal;}
             if std::env::var_os("MYMEDIATHEK_SHOT_DOWNLOADS").is_some() {
                 app.page = Page::Downloads;
                 app.downloads = vec![
@@ -2236,6 +2242,7 @@ impl App {
             return;
         };
         ctx.request_repaint_after(Duration::from_millis(250));
+        if self.page == Page::Personal { return; }
         // Compute & cache the next Autoplay candidate once per playing Mediathek episode.
         // Skip scanning the 700k-film Mediathek catalog when playing Internet Archive or 24/7 zap channels.
         if self
@@ -2355,7 +2362,7 @@ impl App {
             self.autoplay_deadline = None;
             self.autoplay_canceled_for = None;
             ctx.request_repaint();
-            if !matches!(self.zap_context, Some(ZapContext::Archive { .. })) {
+            if self.page != Page::Personal && !matches!(self.zap_context, Some(ZapContext::Archive { .. })) {
                 self.profile.seen.insert(Self::tracking_key(film));
                 self.modified = true;
                 self.save();
@@ -2399,6 +2406,7 @@ impl App {
             let back_label = match self.zap_context {
                 Some(ZapContext::Mediathek { .. }) => "‹  Zum TV-Guide",
                 Some(ZapContext::Archive { .. }) => "‹  Zum TV-Guide",
+                None if self.page == Page::Personal => "‹  Eigene Filme",
                 None if is_local_playback || self.page == Page::Downloads => "‹  Zu Downloads",
                 None if self.page == Page::TvGuide => "‹  Zum TV-Guide",
                 None if self.page == Page::International => "‹  Zu Internet Archive",
@@ -2928,6 +2936,7 @@ impl eframe::App for App {
             }
         }
         self.receive(ctx);
+        self.personal_update(ctx);
         #[cfg(target_os = "macos")]
         self.tick_player(ctx);
         self.previews.receive(ctx);
@@ -3114,6 +3123,8 @@ impl eframe::App for App {
                     if appearance != self.profile.appearance {
                         player::appearance(frame, self.profile.appearance as i32);
                     }
+                } else if self.page == Page::Personal {
+                    self.personal_page(ui, &palette);
                 } else if self.page == Page::Downloads {
                     self.downloads_page(ui, &palette);
                 } else if self.page == Page::TvGuide {
@@ -3143,6 +3154,26 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--match-personal")) {
+        let Some(path) = std::env::args_os().nth(2) else {
+            eprintln!("--match-personal FREIGABELISTE.json");
+            std::process::exit(2);
+        };
+        match personal::filmdata::reviewed(std::path::Path::new(&path)) {
+            Ok(msg) => println!("{msg}"),
+            Err(msg) => { eprintln!("{msg}"); std::process::exit(1); }
+        }
+        return Ok(());
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--index-personal")) {
+        let args: Vec<_> = std::env::args().skip(2).collect();
+        if args.len() != 2 { eprintln!("--index-personal local|mega|drive PFAD"); std::process::exit(2); }
+        match personal::index(&args[0], &args[1]) {
+            Ok(n) => println!("{n} Videos erfasst."),
+            Err(msg) => { eprintln!("{msg}"); std::process::exit(1); }
+        }
+        return Ok(());
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
         mcp::serve();
         return Ok(());

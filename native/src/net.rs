@@ -104,7 +104,7 @@ pub fn validate_public_url(raw: &str, https_only: bool) -> Result<Url, String> {
     Ok(parsed)
 }
 
-fn build_agent(timeout: Duration, public_only: bool) -> ureq::Agent {
+pub(crate) fn build_agent(timeout: Duration, public_only: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .max_redirects(0)

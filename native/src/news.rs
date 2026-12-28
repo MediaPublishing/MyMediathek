@@ -7,6 +7,15 @@ use egui::Ui;
 
 const RELEASES: &[(&str, &str, &[&str])] = &[
     (
+        "0.4.0",
+        "28.12.2026",
+        &[
+            "Unter „Eigene Filme“ kannst du lokale Ordner, MEGA oder Google Drive hinzufügen. Serien und Unterordner erscheinen als Sammlungen.",
+            "Ergänze Filmdaten über Cinemeta oder wähle mehrere Filme und Sammlungen für die optionale Websuche und Cover-Erstellung mit ChatGPT aus.",
+            "Im Schwebefenster liegt die Deckkraft über dem Video. Ab 2× kannst du das Tempo in Viertelschritten bis 3× erhöhen.",
+        ],
+    ),
+    (
         "0.3.0",
         "27.12.2026",
         &[

@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.3.0/MyMediathek-0.3.0.dmg"><strong>⬇ Mac-Download (v0.3.0 · Universal: Apple Silicon &amp; Intel · Notarized DMG)</strong></a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/download/v0.4.0/MyMediathek-0.4.0.dmg"><strong>⬇ Mac-Download (v0.4.0 · Universal: Apple Silicon &amp; Intel · Notarized DMG)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.3.0">Release-Hinweise &amp; SHA-256</a>
+  <a href="https://github.com/MediaPublishing/MyMediathek/releases/tag/v0.4.0">Release-Hinweise &amp; SHA-256</a>
   &nbsp;·&nbsp;
   <a href="#funktionen-im-überblick">Screenshots</a>
   &nbsp;·&nbsp;
@@ -27,12 +27,19 @@
 
 ## Download & Installation (macOS)
 
-1. Lade [**MyMediathek-0.3.0.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.3.0/MyMediathek-0.3.0.dmg) herunter (Universal für Apple Silicon & Intel, macOS 11 oder neuer).
+1. Lade [**MyMediathek-0.4.0.dmg**](https://github.com/MediaPublishing/MyMediathek/releases/download/v0.4.0/MyMediathek-0.4.0.dmg) herunter (Universal für Apple Silicon & Intel, macOS 11 oder neuer).
 2. Öffne das DMG und ziehe **MyMediathek.app** in den Ordner **Programme**.
 3. Starte MyMediathek — App und DMG sind mit Apple Developer ID signiert, von Apple notarisiert und mit Gatekeeper-Ticket gestapelt (keine Sicherheitswarnung). Künftige Releases prüft die App automatisch und installiert sie auf Wunsch direkt per Klick (inkl. SHA-256- und Apple-Notarisierungsprüfung).
 
-> **Prüfsumme (SHA-256):** `d1dac1e0b442ef54a6110675c72ea397e78f92495fa844a915efeb610b182515`
-> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.3.0.dmg`
+> **Prüfsumme (SHA-256):** `ccadb11450befed0810823c065c578423c6ada4cb3ffc1ca3670cdf1a07892cf`
+> Überprüfen im Terminal: `shasum -a 256 MyMediathek-0.4.0.dmg`
+
+## Neu in 0.4.0
+
+- Unter **Meine Medien → Eigene Filme** kannst du lokale Ordner und externe Laufwerke hinzufügen. Für MEGA brauchst du eine bestehende Anmeldung über MEGAcmd, für Google Drive eine eingerichtete rclone-Verbindung. Cloud-Videos werden zur Wiedergabe auf deinen Mac kopiert.
+- Serien und Unterordner erscheinen als Sammlungen. Der private Index bleibt auf deinem Mac und ist vom MCP-Katalog getrennt.
+- Der optionale Filmdatenabgleich sendet Suchbegriffe an Cinemeta. Unter **AI-Abgleich** kannst du mehrere Titel markieren. Die App übergibt die angezeigten Suchbegriffe und gegebenenfalls das Jahr an Codex mit ChatGPT. Websuche und Cover-Erstellung nutzen dein Kontingent. Prüfe die Vorschläge vor der Übernahme.
+- Im Schwebefenster liegt die Deckkraft über dem Bild. Oberhalb von 2× lässt sich die Geschwindigkeit in Viertelschritten bis 3× einstellen.
 
 ## Neu in 0.3.0
 
@@ -99,7 +106,7 @@ cargo test
 bash packaging/macos.sh
 ```
 
-Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.3.0.dmg` (mit `UNIVERSAL=1` für Apple Silicon und Intel in einer App).
+Erzeugt `native/dist/MyMediathek.app` und `native/dist/MyMediathek-0.4.0.dmg` (mit `UNIVERSAL=1` für Apple Silicon und Intel in einer App).
 
 Für signierte und notarisierte Releases:
 
